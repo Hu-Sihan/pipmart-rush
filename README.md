@@ -2,6 +2,8 @@
 
 [Play on 11i](https://11i.xyz/hu-sihan/pipmart-rush) · [中文玩法与开发说明](godot/README.md) · [48h AI Multiplayer Game Jam #1](https://11i.xyz/jam)
 
+[![PipMart Rush](godot/listing/cover-rush.png)](https://11i.xyz/hu-sihan/pipmart-rush)
+
 Race through a supermarket with up to three friends. Each player has 90 seconds to buy 18 items with a cart that holds 10. One scarce item appears on everyone's list. The shelves refill, and a well-aimed dash can knock an opponent down or send their cart flying.
 
 Create a room and share the invite link or room code. Guests can open the link or choose **Join room** and paste either one. No sign-up is required. If a player disconnects, their seat and cart are held until they return or the round ends. Solo practice works offline.

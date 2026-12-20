@@ -19,7 +19,7 @@
   "splashBgColor": "#a1ddd3",
   "assets": {
     "icon": "ui/icon.png",
-    "cover": "listing/cover.png"
+    "cover": "listing/cover-rush.png"
   },
   "build": {
     "dir": "../web",
