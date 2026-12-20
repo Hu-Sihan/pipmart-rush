@@ -5,3 +5,4 @@ godot/addons/
 *.log
 node_modules/
 .DS_Store
+/web/index.wasm

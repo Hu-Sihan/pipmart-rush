@@ -142,7 +142,27 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		return fetch(file).then(function (response) {
+		async function loadEngine() {
+			if (file !== 'index.wasm') return fetch(file)
+			if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+				const local = await fetch(file)
+				if (local.ok) return local
+			}
+			const mirrors = [
+				'https://cdn.jsdelivr.net/gh/Hu-Sihan/pipmart-rush@main/runtime/godot-9ed85643181ce4cb0434.bin',
+				'https://raw.githubusercontent.com/Hu-Sihan/pipmart-rush/main/runtime/godot-9ed85643181ce4cb0434.bin'
+			]
+			for (const url of mirrors) {
+				try {
+					const res = await fetch(url, {integrity: 'sha256-nthWQxgc5MsENNj2nBaR3xyPIGhSV4qU02DQEHjZcDE=', credentials: 'omit'})
+					if (res.ok) return new Response(res.body.pipeThrough(new DecompressionStream('gzip')), {
+						headers: {'Content-Type': 'application/wasm'}
+					})
+				} catch (_) {}
+			}
+			throw new Error('Could not download the Godot engine. Please reload.')
+		}
+		return loadEngine().then(function (response) {
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}

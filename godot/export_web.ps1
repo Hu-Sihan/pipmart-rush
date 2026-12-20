@@ -18,4 +18,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Godot Web export failed.' }
 foreach ($name in 'index.html','index.js','index.pck','index.wasm') {
     if ((Get-Item -LiteralPath (Join-Path $outDir $name)).Length -eq 0) { throw "Empty export file $name" }
 }
+& node (Join-Path (Split-Path $PSScriptRoot -Parent) 'package-web.mjs')
+if ($LASTEXITCODE -ne 0) { throw '11i packaging failed.' }
 Write-Output "Local build ready in $outDir"
