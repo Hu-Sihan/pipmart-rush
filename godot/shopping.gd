@@ -3,6 +3,7 @@ extends Node3D
 const Session = preload("res://session.gd")
 const View = preload("res://race_view.gd")
 const HUD = preload("res://shopping_ui.gd")
+const Sound = preload("res://market_audio.gd")
 const Native = preload("res://iuiu_native.gd")
 const ARROWS := ["→","↘","↓","↙","←","↖","↑","↗"]
 const BOTS := HUD.Picker.NAMES
@@ -24,7 +25,8 @@ var _phase := ""
 var _count := 0
 var _zoom := 16.0
 var _focus := Vector3.ZERO
-var _muted := false
+var sound := Sound.new()
+var _last_state := ""
 var _audio := AudioStreamPlayer.new()
 var _notes := {}
 @onready var cam: Camera3D = $Market/MarketCamera
@@ -35,6 +37,7 @@ func _ready() -> void:
 	cam.set_process_unhandled_input(false)
 	add_child(world)
 	world.setup($Market/Store/PipMart,session.race)
+	add_child(sound)
 	add_child(_audio)
 	_audio.volume_db = -14
 	session.outgoing.connect(_send)
@@ -121,7 +124,7 @@ func _command(action: String, value = null) -> void:
 			saved.set_value("shopper","skin",session.skin)
 			saved.save(PREFERENCES)
 			_tone(455+session.skin*85)
-		"mute": _muted = value
+		"mute": AudioServer.set_bus_mute(0,value)
 		"action":
 			if session.phase == "playing" and not ui.opened: _e += 1
 		"dash":
@@ -129,7 +132,7 @@ func _command(action: String, value = null) -> void:
 				var p: Dictionary = session.race.g.p[session.me]
 				if p.phase == "shop" and not p.stun and p.cd <= 0:
 					_d += 1
-					_tone(185)
+					sound.effect("dash")
 		"find":
 			if session.phase=="playing" and not ui.opened:
 				var p: Dictionary = session.race.g.p[session.me]
@@ -228,7 +231,6 @@ func _process(dt: float) -> void:
 
 
 func _tone(freq: int) -> void:
-	if _muted: return
 	if not _notes.has(freq):
 		var audio := AudioStreamWAV.new()
 		audio.format = AudioStreamWAV.FORMAT_16_BITS
@@ -247,34 +249,32 @@ func _tone(freq: int) -> void:
 func _events(p: Dictionary) -> void:
 	for e in session.race.g.events:
 		if e.id <= _seq: continue
+		if e.kind in ["knockdown","detach","combo"] and (e.i==p.i or e.val==p.i):
+			sound.effect(e.kind)
 		if e.i != p.i:
-			if e.kind in ["knockdown","detach","combo"] and e.val==p.i: _tone(105)
 			continue
 		match e.kind:
-			"take": _tone(450)
+			"take": sound.effect("cart")
 			"pick":
-				_tone(620)
+				sound.effect("pick")
 				ui.notify("+1  "+ui.product(e.val))
 			"knockdown":
-				_tone(310)
 				ui.notify(_t("Knockdown!","撞倒对手！"))
 			"detach":
-				_tone(370)
 				ui.notify(_t("Cart knocked loose!","撞开购物车！"))
 			"combo":
-				_tone(520)
 				ui.notify(_t("Knockdown + loose cart!","撞倒对手 + 车脱手！"))
 			"recover":
-				_tone(520)
+				sound.effect("cart")
 				ui.notify(_t("Cart recovered","已捡回购物车"))
 			"scan":
-				_tone(1150)
+				sound.effect("scan")
 				_receipt = ui.product(e.val)+_t("  Paid +100","  已结算 +100")
 			"return":
-				_tone(194)
+				sound.effect("return")
 				_receipt = ui.product(e.val)+_t("  Returned","  已退回")
 			"complete":
-				_tone(990)
+				sound.effect("checkout")
 				ui.notify(_t("Full list! +500","清单完成！+500"))
 	_seq = session.race.g.seq
 	if p.phase != "scan": _receipt = ""
@@ -292,6 +292,8 @@ func _present() -> void:
 	var g := session.race.g
 	var p: Dictionary = g.p[maxi(0,session.me)]
 	var countdown := ceili(float(g.countdown)/60.0) if phase == "countdown" else 0
+	var remaining := ceili(Session.Race.DURATION-g.t)
+	sound.soundtrack(phase,remaining)
 	if phase != _phase:
 		if phase in ["menu","lobby","countdown"]:
 			_e = 0
@@ -299,10 +301,14 @@ func _present() -> void:
 			_f = 0
 			_seq = 0
 			_receipt = ""
+			_last_state = ""
 		if phase == "playing" and _phase == "countdown":
 			ui.notify(_t("GO!","开抢！"))
 			_tone(880)
-		if phase == "results": _tone(784)
+		if phase == "results":
+			# The last scan and completion can arrive in the same snapshot.
+			_events(p)
+			if p.left.max()>0: _tone(784)
 		_phase = phase
 	if _count != countdown and countdown: _tone(440)
 	_count = countdown
@@ -317,13 +323,15 @@ func _present() -> void:
 		return a.seat<b.seat)
 	var ended := session.race.over()
 	var data := {"phase":phase,"skin":session.skin,"code":session.code,"host":session.host,"bots":g.bots,"members":session.members,
-		"countdown":countdown,"time":ceili(90.0-g.t),"scores":scores,"items":p.items,"goals":p.goals,"left":p.left,"bag":p.bag,
+		"countdown":countdown,"time":remaining,"scores":scores,"items":p.items,"goals":p.goals,"left":p.left,"bag":p.bag,
 		"find_cd":ceilf(session.race.find_cooldown(p)*10)/10,"find_time":0,"can_find":false,
 		"prompt":"","guide":"","cooldown":ceilf(p.cd*10)/10,"state":p.phase,"stunned":p.stun>0,"receipt":"","online":session.online,
 		"ended":ended,"auto":p.phase=="done" and p.left.max()>0,
 		"winner":ended and not scores.is_empty() and scores[0].self and scores[0].score>0}
 	if phase == "playing":
 		_events(p)
+		if p.phase=="exit" and _last_state!="exit": sound.effect("checkout")
+		_last_state = p.phase
 		_prompt(p,data)
 	ui.refresh(data)
 

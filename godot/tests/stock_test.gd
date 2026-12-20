@@ -16,8 +16,14 @@ func _visible(stalls, slot: int) -> int:
 
 func _run() -> void:
 	var game := preload("res://shopping.tscn").instantiate()
-	game._muted = true
 	root.add_child(game)
+	var sound = game.sound
+	assert(sound.music.playing and sound.music.stream==sound.LOBBY)
+	for track in [sound.LOBBY,sound.RACE,sound.RUSH,sound.RESULTS]:
+		assert(track.loop and track.get_length()>20.0)
+	for muted in [true,false]:
+		game.ui._buttons.mute.pressed.emit()
+		assert(AudioServer.is_bus_mute(0)==muted)
 	assert(not game.get_node("Market/Store/PipMart").has_node("C11_地面导向"))
 	var camera_at: Vector3 = game.cam.position
 	game._process(0.05)
@@ -101,12 +107,17 @@ func _run() -> void:
 	p.phase = "shop"
 	game._process(0.016)
 	assert(avatar.skin==3 and not game.ui._picker.visible)
+	assert(sound.music.stream==sound.RACE)
 	assert(game.ui._data.guide.is_empty())
 	race._take_unit(p,27)
 	race._take_unit(p,37)
 	game.ui._buttons.find.pressed.emit()
 	game._physics_process(1.0/60)
 	game._process(0.016)
+	assert(sound.voices.pick.playing)
+	sound.voices.pick.stop()
+	game._present()
+	assert(not sound.voices.pick.playing)
 	assert(game.world._guide.visible and game.world._tills[1].visible)
 	assert(game.ui._data.guide.is_empty() and is_equal_approx(game.world._tills[1].position.z,Race.CHECKOUT_Z))
 	assert(race.guide(p).item==p.items[0] and game.ui._buttons.find.disabled)
@@ -141,6 +152,10 @@ func _run() -> void:
 	for i in 160: game._physics_process(1.0/60)
 	game._process(0.016)
 	assert(p.phase=="exit" and not game.ui._buttons.action.visible and not game.world._shoppers[0].cart.visible)
+	assert(sound.voices.checkout.playing)
+	sound.voices.checkout.stop()
+	game._present()
+	assert(not sound.voices.checkout.playing)
 	assert(is_equal_approx(p.x,3.3) and is_equal_approx(p.z,16.45) and "OUT" in game.ui._data.guide)
 	var canvas: Transform2D = game.ui._root.get_global_transform_with_canvas()
 	var touch := InputEventScreenTouch.new()
@@ -177,6 +192,7 @@ func _run() -> void:
 	for i in 24: game._physics_process(1.0/60)
 	game._process(0.016)
 	var model=game.world._shoppers[0]
+	assert(sound.voices.combo.playing)
 	assert(p.phase=="loose" and model.avatar.stars.visible and model.avatar._anim.current_animation=="die")
 	assert(model.cart.visible and model._cargo[0].visible and game.world._recover.visible)
 	assert(model.cart.position.y>0 and model.cart.position.x>-12.4)
@@ -195,6 +211,11 @@ func _run() -> void:
 	game._physics_process(1.0/60)
 	game._process(0.016)
 	assert(p.phase=="shop" and not game.world._recover.visible and game.ui._buttons.dash.visible and p.bag==[14])
+	assert(sound.voices.cart.playing)
+	race.g.t=Race.DURATION-20
+	game._present()
+	assert(sound.music.stream==sound.RUSH)
+	sound.voices.scan.stop()
 	p.phase="scan"
 	p.register=1
 	p.timer=0.0
@@ -204,7 +225,12 @@ func _run() -> void:
 	game._physics_process(1.0/60)
 	game._process(0.016)
 	assert(game.session.phase=="results" and not game.ui._data.ended and p.score==2300)
+	assert(sound.music.stream==sound.RESULTS and sound.voices.scan.playing and sound.voices.checkout.playing)
 	assert(not model.visible and not race.busy(1) and game.ui._data.scores[0].complete)
 	assert(game.world._shoppers[1].visible and game.ui._data.scores.size()==2)
-	print("Stock, finder, checkout, manual exit, knockdown FX and touch recovery passed")
+	await sound.voices.checkout.finished
+	game.queue_free()
+	# Give the audio mixer time to release pending playbacks before shutdown.
+	await create_timer(0.15).timeout
+	print("Stock, finder, checkout, manual exit, knockdown FX, touch recovery and audio passed")
 	quit()
