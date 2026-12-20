@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Session = preload("res://session.gd")
+const HUD = preload("res://shopping_ui.gd")
 const IDLE := {"x":0,"z":0,"e":0,"d":0}
 var room := {"type":"room","code":"PMTEST","me":"a","host":"a","members":[
 	{"id":"a","name":"Host","state":{}},{"id":"b","name":"Guest","state":{}}]}
@@ -20,7 +21,7 @@ func _send(action: String, data: Dictionary, who: String) -> void:
 	elif action=="run":
 		runs.append(who)
 	elif action=="submit":
-		posts.append(data.score)
+		posts.append(data)
 
 func _ticks(n:int, guest := IDLE) -> void:
 	for i in n:
@@ -57,7 +58,9 @@ func _early_results() -> bool:
 	assert(runs.size()==2)
 	_last_scan(0)
 	_ticks(10)
-	assert(a.phase=="results" and b.phase=="playing" and posts==[2300])
+	assert(a.phase=="results" and b.phase=="playing" and posts.size()==1)
+	var elapsed := roundi(a.race.g.p[0].finished_at * 1000)
+	assert(posts[0].get("elapsed_ms")==elapsed and posts[0].score==90001-elapsed)
 	assert(b.race.g.p[0].phase=="done" and b.race.g.p[0].left.max()==0)
 	var stamp: float=b.race.g.t
 	_ticks(24)
@@ -78,7 +81,7 @@ func _early_results() -> bool:
 	assert(b.race.g.p[1].phase=="done" and b.race.g.p[1].bag.is_empty() and b.race.g.p[1].score==100)
 	assert(b.race.g.p[1].left.max()>0 and b.race.g.p[1].finished_at==b.race.g.p[3].finished_at)
 	_ticks(90)
-	assert(posts==[2300,100])
+	assert(posts.size()==1)
 	b.command("back")
 	a.command("begin")
 	_ticks(8)
@@ -87,8 +90,65 @@ func _early_results() -> bool:
 	return true
 
 
+func _disconnect() -> bool:
+	var s := Session.new()
+	s.command("create")
+	s.receive(room)
+	s.command("bots",true)
+	s.command("begin")
+	for j in 190: s.advance(IDLE)
+	var other: Dictionary=s.race.g.p[1]
+	var alone := room.merged({"members":[room.members[0]]},true)
+	s.receive(alone)
+	assert(other.offline and s.race.g.p[1].id=="b" and s.members.size()==1)
+	var snapshot: Dictionary=JSON.parse_string(JSON.stringify(s.race.g))
+	assert(Session._valid(snapshot))
+	snapshot.p[2].offline=true
+	assert(not Session._valid(snapshot))
+	for j in 60: s.advance(IDLE)
+	assert(s.race.g.p[1]==other and other.phase=="wait")
+	s.receive(room)
+	assert(not other.offline and s.race.g.p[1].id=="b")
+	s.receive({"type":"status","status":"reconnecting"})
+	s.receive({"type":"status","status":"connected"})
+	assert(s.phase=="reconnecting")
+	s.receive(alone)
+	assert(s.phase=="playing" and other.offline and s.names.b=="Guest")
+	s.command("leave")
+	s.receive(room)
+	assert(s.phase=="menu" and s.members.is_empty())
+	return true
+
+
 func _initialize() -> void:
+	await process_frame
 	seed(4801)
+	assert(HUD.room_code("  a3bcde ")=="A3BCDE")
+	assert(HUD.room_code("https://11i.xyz/hu-sihan/pipmart-rush?lang=zh&room=abc123#x")=="ABC123")
+	for invalid in ["", "a", "HTTPS://11i.xyz/", "bad code!", "room=invalid"]:
+		assert(HUD.room_code(invalid).is_empty())
+	assert(_disconnect())
+	var form := HUD.new()
+	root.add_child(form)
+	form.setup(true)
+	form.refresh({"phase":"menu"})
+	assert(form._buttons.create.visible and form._buttons.join.visible and not form._buttons.create.get_rect().intersects(form._buttons.join.get_rect()))
+	form._press("join")
+	form.paste_invite("https://11i.xyz/hu-sihan/pipmart-rush?room=E12EX9")
+	var commands := []
+	form.command.connect(func(action,data): commands.append([action,data]))
+	form._press("connect")
+	assert(commands.back()==["join","E12EX9"] and not form.opened)
+	form.refresh({"phase":"lobby","host":true,"bots":false,"members":[],"code":"E12EX9"})
+	form.invite("https://11i.xyz/hu-sihan/pipmart-rush?room=E12EX9")
+	form._press("copy_code")
+	assert(commands.back()==["copy_code","E12EX9"])
+	form._press("copy")
+	assert(commands.back()==["copy","https://11i.xyz/hu-sihan/pipmart-rush?room=E12EX9"])
+	form.free()
+	var times := Session.best_times([{"playerId":"b","score":1},{"playerId":"a","score":28001},
+		{"playerId":"a","score":30001},{"playerId":"c","score":90001},{"playerId":"d","score":0}])
+	assert(times.size()==2 and times[0].ms==60000 and times[1].ms==90000)
 	var solo := Session.new()
 	solo.command("join","BAD")
 	solo.receive({"type":"status","status":"failed"})
@@ -223,7 +283,7 @@ func _initialize() -> void:
 	late.receive({"type":"frame","sender":"a","g":last})
 	late.advance(IDLE)
 	assert(late.phase=="lobby")
-	assert(a.phase=="results" and b.phase=="results" and posts==[100])
+	assert(a.phase=="results" and b.phase=="results" and posts.is_empty())
 	a.command("back")
 	b.command("back")
 	_ticks(500)

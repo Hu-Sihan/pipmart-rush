@@ -51,6 +51,8 @@ func draw(g: Dictionary, me: int, dt: float, race, intro: bool, guide: Dictionar
 		var shopper := _shoppers[p.i]
 		shopper.visible = race.active(p)
 		if not shopper.visible:
+			_rings[p.i].hide()
+			_locks[p.i].hide()
 			continue
 		var local: bool = p.i == me and not intro
 		shopper.draw(g, p, dt, local, race.checkout_item(p))

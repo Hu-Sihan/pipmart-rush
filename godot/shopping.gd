@@ -84,17 +84,28 @@ func _send(action: String, data: Dictionary) -> void:
 
 func _receive(packet: Dictionary) -> void:
 	match packet.get("type"):
+		"copied":
+			_copied(packet.ok,packet.code)
+		"paste":
+			ui.paste_invite(packet.text)
 		"top":
-			ui.leaders(packet.entries)
+			ui.leaders(Session.best_times(packet.entries))
 			if packet.get("failed",false): ui.notify(_t("Leaderboard unavailable","排行榜暂不可用"),false)
 		"posted":
-			ui.notify(_t("Score saved","成绩已上传") if packet.ok else _t("Score not verified","成绩未通过验证"),packet.ok)
+			ui.notify(_t("Finish time saved","通关用时已上传") if packet.ok else _t("Time not uploaded","通关用时未上传"),packet.ok)
 		_:
 			session.receive(packet)
 
 
 func _error() -> void:
 	ui.notify(_t("Room unavailable or full","房间已满或连接失败，请重试"),false)
+
+
+func _copied(ok: bool, code: bool) -> void:
+	if not ok:
+		ui.notify(_t("Select the text and copy manually","请长按或选中文字手动复制"),false)
+	else:
+		ui.notify(_t("Room code copied","房间号已复制") if code else _t("Link copied","邀请链接已复制"))
 
 
 func _command(action: String, value = null) -> void:
@@ -117,9 +128,13 @@ func _command(action: String, value = null) -> void:
 		"invite":
 			if session.online:
 				ui.invite(bridge.link(session.code) if bridge else LOCAL_WEB+"?room="+session.code)
-		"copy":
-			DisplayServer.clipboard_set(value)
-			ui.notify(_t("Link copied","邀请链接已复制"))
+		"dialog":
+			if bridge: bridge.dialog(value,bridge.link(session.code) if value=="invite" else "")
+		"copy", "copy_code":
+			if bridge: bridge.copy(value,action=="copy_code")
+			else:
+				DisplayServer.clipboard_set(value)
+				_copied(DisplayServer.clipboard_get()==value,action=="copy_code")
 		"top": _send("top",{})
 		_: session.command(action,value)
 
@@ -252,8 +267,7 @@ func _events(p: Dictionary) -> void:
 
 func _label(p: Dictionary) -> String:
 	if p.id == session.my_id: return _t("You","你")
-	for m in session.members:
-		if m.id == p.id: return m.name
+	if session.names.has(p.id): return session.names[p.id]
 	if not session.race._cpu(p): return _t("Player %d","玩家 %d") % (p.i+1)
 	return BOTS[p.i]+" · AI"
 
@@ -281,7 +295,7 @@ func _present() -> void:
 	for q in g.p:
 		if session.race.participating(q):
 			scores.append({"name":_label(q),"score":q.score,"seat":q.i,"self":q.id==session.my_id,
-				"finished":q.finished_at,"complete":q.phase=="done" and q.left.max()==0})
+				"offline":q.offline,"finished":q.finished_at,"complete":q.phase=="done" and q.left.max()==0})
 	scores.sort_custom(func(a,b):
 		if a.score!=b.score: return a.score>b.score
 		if a.finished!=b.finished: return a.finished<b.finished

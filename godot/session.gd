@@ -2,6 +2,8 @@ extends RefCounted
 ## One authoritative simulation per party. Only the current host advances time,
 ## inventory, bot movement or scoring. Guests send input and predict steering.
 const Race = preload("res://race.gd")
+# 11i ranks high scores first. Reserve 1 for a finish exactly at the time limit.
+const TIME_BASE := int(Race.DURATION * 1000) + 1
 const DT := 1.0 / 60
 const INTERVAL := 1.0 / 12
 const POS := ["x", "z", "cx", "cz"]
@@ -13,6 +15,7 @@ var code := ""
 var my_id := "local"
 var owner := ""
 var members: Array = []
+var names := {}
 var online := false
 var solo := false
 var connecting := false
@@ -47,7 +50,7 @@ var phase: String:
 		if linked and not online: return "reconnecting"
 		if showing_results: return "results"
 		if race.g.countdown == null or race.over(): return "lobby"
-		if me < 0 or _settled: return "waiting"
+		if me < 0 or _settled or race.g.p[me].offline: return "waiting"
 		return "countdown" if race.g.countdown > 0 else "playing"
 
 
@@ -56,6 +59,8 @@ func _init() -> void:
 
 
 func _reset(n: int, bots: bool) -> void:
+	names.clear()
+	for m in members: names[m.id] = m.name
 	race.reset(n,bots)
 	race.g.countdown = null
 	race.seat(_ids())
@@ -127,7 +132,7 @@ func command(action: String, value = null) -> void:
 
 
 func leave() -> void:
-	if connecting or linked: outgoing.emit("leave",{})
+	if connecting or linked or solo: outgoing.emit("leave",{})
 	_deadline = 0
 	linked = false
 	online = false
@@ -149,11 +154,8 @@ func receive(msg: Dictionary) -> void:
 					leave()
 					failed.emit()
 				"connected":
-					if linked:
-						online = true
-						_deadline = 0
-						_next_snapshot = 0.0
-						_last_input = {}
+					# The socket opens before the server sends its current roster.
+					pass
 				_:
 					online = false
 					if not _deadline: _deadline = Time.get_ticks_msec()+15000
@@ -175,6 +177,8 @@ func receive(msg: Dictionary) -> void:
 			owner = msg.host
 			code = msg.code
 			members = roster
+			for m in roster: names[m.id] = m.name
+			if not online: _last_input = {}
 			connecting = false
 			linked = true
 			online = true
@@ -242,6 +246,8 @@ static func _valid(g) -> bool:
 	for i in 4:
 		var p = g.p[i]
 		if not p is Dictionary or p.get("i")!=i or not p.get("id") is String or ids.has(p.id): return false
+		if not p.has("offline"): p.offline = false
+		if not p.offline is bool or (p.offline and (p.id=="cpu%d"%i or g.countdown==null)): return false
 		ids[p.id] = true
 		if not p.get("phase") in ["wait","shop","loose","locked","scan","exit","done"]: return false
 		if not _num(p.get("finished_at")) or p.finished_at<0 or p.finished_at>g.t: return false
@@ -386,15 +392,31 @@ func advance(control: Dictionary) -> void:
 		if _next_snapshot <= 0 or (ended and not _finished):
 			outgoing.emit("frame",g)
 			_next_snapshot = 0.75 if g.countdown==null or ended else INTERVAL
-	if online and not _started and not ended and slot >= 0 and g.countdown == 0 and g.t < Race.DURATION-3:
+	if not _started and not ended and slot >= 0 and g.countdown == 0 and g.t < Race.DURATION-3:
 		_started = true
 		outgoing.emit("run",{"n":g.n})
 	_finished = ended
 	if not _settled and slot >= 0 and (ended or g.p[slot].phase=="done"):
 		_settled = true
 		showing_results = true
-		if online and _started and g.p[slot].score > 0:
-			outgoing.emit("submit",{"n":g.n,"score":g.p[slot].score})
+		var p: Dictionary = g.p[slot]
+		if _started and p.phase=="done" and p.left.max()==0 and not p.offline:
+			var elapsed_ms := roundi(p.finished_at * 1000)
+			outgoing.emit("submit",{"n":g.n,"score":TIME_BASE-elapsed_ms,"elapsed_ms":elapsed_ms})
+
+
+static func best_times(entries: Array) -> Array:
+	var best := {}
+	for row in entries:
+		if not row is Dictionary or not _int_range(row.get("score"),1,TIME_BASE-1): continue
+		var id = row.get("playerId")
+		if not id is String or id.is_empty(): continue
+		var ms := TIME_BASE - int(row.score)
+		if not best.has(id) or ms < best[id].ms:
+			best[id] = {"name":str(row.get("displayName","Guest")).left(18), "ms":ms, "self":row.get("isCurrentPlayer")==true}
+	var times := best.values()
+	times.sort_custom(func(a,b):return a.ms<b.ms)
+	return times
 
 
 func view(alpha: float) -> Dictionary:

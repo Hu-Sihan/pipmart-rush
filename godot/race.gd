@@ -166,7 +166,7 @@ func _start(p: Dictionary) -> void:
 
 
 func _racer(i: int, id := "", items := [], goals := []) -> Dictionary:
-	var p := {"i": i, "id": id if id else "cpu%d" % i, "score": 0, "lastD": 0, "lastE": 0,
+	var p := {"i": i, "id": id if id else "cpu%d" % i, "offline":false, "score": 0, "lastD": 0, "lastE": 0,
 		"lastF":0, "find_at":-FIND_COOLDOWN, "items":items, "goals":goals, "left":[], "finished_at":0.0}
 	_refill(p)
 	_start(p)
@@ -182,14 +182,19 @@ func participating(p: Dictionary) -> bool:
 
 
 func active(p: Dictionary) -> bool:
-	return p.phase!="done" and participating(p)
+	return not p.offline and p.phase!="done" and participating(p)
 
 
 func over() -> bool:
-	return g.t>=DURATION or (g.t>0 and not g.p.any(active))
+	if g.t>=DURATION: return true
+	if g.t<=0: return false
+	if g.bots and g.p.any(func(p):return p.offline):
+		return not g.p.any(func(p):return active(p) and not _cpu(p))
+	return not g.p.any(active)
 
 
 func seat(ids: Array) -> void:
+	if over(): return
 	var humans := []
 	for id in ids:
 		if id is String and id and not id in ["cpu0", "cpu1", "cpu2", "cpu3"] and not id in humans:
@@ -197,7 +202,17 @@ func seat(ids: Array) -> void:
 			if humans.size() == 4:
 				break
 	for p in g.p:
-		if p.phase!="done" and not _cpu(p) and not p.id in humans:
+		if p.phase=="done" or _cpu(p): continue
+		if g.get("countdown") != null:
+			# Keep a disconnected shopper's list and cart, but release their register.
+			if p.offline and p.id in humans and p.phase in ["locked","scan"] and busy(p.register):
+				p.register = _open_lane(p.cx)
+				p.x = _lane_x(p.register)
+				p.z = CHECKOUT_Z-REACH
+				p.cx = p.x
+				p.cz = CHECKOUT_Z
+			p.offline = p.id not in humans
+		elif p.id not in humans:
 			for source in p.sources:
 				_return_unit(source)
 			g.p[p.i] = _racer(p.i,"",p.items,p.goals)
@@ -388,7 +403,7 @@ func _lane(at: Vector2) -> int:
 
 
 func busy(till: int) -> bool:
-	return g.p.any(func(q):return q.phase in ["locked","scan"] and q.register==till)
+	return g.p.any(func(q):return not q.offline and q.phase in ["locked","scan"] and q.register==till)
 
 
 func _open_lane(x: float) -> int:
@@ -471,6 +486,7 @@ func _press(value: Variant) -> int:
 
 
 func move(p: Dictionary, input: Dictionary, dt: float) -> void:
+	if p.offline: return
 	var direction := Vector2(_axis(input.get("x")), _axis(input.get("z"))).limit_length()
 	var body := Vector2(p.x, p.z)
 	if p.phase in ["shop","loose"]:
@@ -650,7 +666,7 @@ func _bot(p: Dictionary) -> Dictionary:
 	var input := {"x":motion.x, "z":motion.y}
 	if not p.cd:
 		for q in g.p:
-			if q.i != p.i and q.phase == "shop" and not q.bag.is_empty() and at.distance_to(Vector2(q.cx,q.cz)) < 1.8:
+			if q.i != p.i and active(q) and q.phase == "shop" and not q.bag.is_empty() and at.distance_to(Vector2(q.cx,q.cz)) < 1.8:
 				input.d = p.lastD+1
 				break
 	return input
@@ -672,7 +688,7 @@ func _collide(p: Dictionary) -> void:
 	var center := Vector2(p.cx,p.cz)
 	var front := center+axle
 	for q in g.p:
-		if q.i == p.i or not participating(q) or q.phase not in ["shop","loose"] or q.shield:
+		if q.i == p.i or not active(q) or q.phase not in ["shop","loose"] or q.shield:
 			continue
 		# Project onto the victim's actual pivot, so side hits can reach the handle.
 		var body := Vector2(q.x,q.z)
@@ -869,7 +885,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 		if p.phase=="done":
 			finished += 1
 			continue
-		if not participating(p):
+		if not active(p):
 			continue
 		p.timer = maxf(0.0,p.timer-dt)
 		var input: Dictionary = _bot(p) if _cpu(p) else inputs.get(p.id, {})

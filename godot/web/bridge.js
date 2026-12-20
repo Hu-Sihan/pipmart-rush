@@ -1,7 +1,9 @@
 // Browser transport only. Godot owns the round, lobby, input and rendering.
 globalThis.PipMartBridge = (() => {
-  let client, config, room, run, background, timer, lastTick, generation = 0
+  const board = 'finish-time'
+  let client, config, room, run, background, timer, retry, lastTick, generation = 0
   let inbox = []
+  let modal = '', inviteText = '', manual
   const params = new URLSearchParams(location.search)
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   const codeOf = p => p.get('room') || p.get('iuiu_room') || p.get('roomCode')
@@ -37,6 +39,7 @@ globalThis.PipMartBridge = (() => {
   function leave() {
     ++generation
     clearInterval(timer)
+    clearTimeout(retry)
     const old = room
     room = run = null
     inbox = []
@@ -48,7 +51,8 @@ globalThis.PipMartBridge = (() => {
     try {
       const api = await getClient()
       if (key !== generation) return
-      const opts = { stateThrottleMs:50, autoReconnect:true, initialPlayerState:{x:0,z:0,e:0,d:0,f:0} }
+      // A failed first handshake has no room handle to cancel an SDK retry.
+      const opts = { stateThrottleMs:50, autoReconnect:false, initialPlayerState:{x:0,z:0,e:0,d:0,f:0} }
       const r = code ? await api.rooms.join(code, opts)
         : await api.rooms.create({name:'PipMart Rush',maxPlayers:4,isPublic:false},opts)
       if (key !== generation) return r.leave()
@@ -70,8 +74,18 @@ globalThis.PipMartBridge = (() => {
       r.on('frame',(g,sender) => {
         if (room === r && !r.isHost && sender === r.hostPlayerId) inbox.push({type:'frame',sender,g})
       })
+      let delay = 1000
       r.onStatusChange(status => {
-        if (room === r) inbox.push({type:'status',status})
+        if (room !== r) return
+        if (status === 'connected') delay = 1000
+        if (status === 'disconnected') {
+          clearTimeout(retry)
+          retry = setTimeout(() => {
+            if (room === r) r.connect().catch(() => {}) // close schedules the next attempt
+          }, delay)
+          delay = Math.min(delay * 2, 8000)
+        }
+        inbox.push({type:'status',status})
       })
     } catch {
       if (key === generation) inbox.push({type:'status',status:'failed'})
@@ -79,16 +93,16 @@ globalThis.PipMartBridge = (() => {
   }
   async function post(data) {
     const ticket = run
-    if (!ticket || ticket.n !== data.n || !room || !Number.isSafeInteger(data.score) ||
-        data.score <= 0 || data.score > 50000 || data.score % 100 !== 0) return
+    if (!ticket || ticket.n !== data.n || !Number.isSafeInteger(data.score) ||
+        data.score <= 0 || data.score > 90000 || data.score + data.elapsed_ms !== 90001) return
     run = null
     const key = generation
     let ok = false
     try {
-      const metadata = {room:room.roomCode,round:data.n}
+      const metadata = {room:room?.roomCode || 'solo',round:data.n,elapsedMs:data.elapsed_ms}
       const runToken = await ticket.token
       if (runToken) {
-        const result = await client.leaderboards.submit('global',data.score,{metadata,runToken})
+        const result = await client.leaderboards.submit(board,data.score,{metadata,runToken})
         ok = result.accepted && !result.flagged
       }
     } catch {}
@@ -97,11 +111,64 @@ globalThis.PipMartBridge = (() => {
   async function top() {
     try {
       const api = await getClient()
-      const {entries} = await api.leaderboards.getTop('global',{limit:20})
-      inbox.push({type:'top',entries:entries.filter(e => !/^VerifyBot-[AB]$/.test(e.displayName))
-        .map(({displayName,score})=>({displayName,score}))})
+      const {entries} = await api.leaderboards.getTop(board,{scope:'all',limit:100})
+      inbox.push({type:'top',entries:entries.map(({playerId,displayName,score,isCurrentPlayer})=>
+        ({playerId,displayName,score,isCurrentPlayer}))})
     } catch { inbox.push({type:'top',entries:[],failed:true}) }
   }
+  function dialog(kind, text) {
+    modal = kind
+    inviteText = text
+    manual?.remove()
+    manual = null
+  }
+  async function copy(text, code) {
+    // The hosted iframe may not be granted clipboard-write. A real selection
+    // also works in browsers that only allow copying during user activation.
+    manual?.remove()
+    const field = document.createElement('input')
+    field.readOnly = true
+    field.value = text
+    field.style.cssText = 'position:fixed;left:5%;top:42%;width:90%;box-sizing:border-box;padding:14px;font-size:18px;z-index:9999;opacity:0'
+    const focus = document.activeElement
+    document.body.append(field)
+    field.focus()
+    field.select()
+    field.setSelectionRange(0, text.length)
+    let ok = false
+    try { ok = document.execCommand('copy') } catch {}
+    field.remove()
+    focus?.focus()
+    if (!ok) {
+      try { await navigator.clipboard.writeText(text); ok = true } catch {}
+    }
+    if (modal !== 'invite') return
+    if (!ok) {
+      manual = field
+      field.style.opacity = '1'
+      document.body.append(field)
+      field.focus()
+      field.select()
+      field.onblur = () => field.remove()
+    }
+    inbox.push({type:'copied',ok,code})
+  }
+  window.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target === manual) return
+    if (modal === 'invite' && e.key.toLowerCase() === 'c') {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      copy(inviteText,false)
+    } else if (modal === 'join' && e.key.toLowerCase() === 'v') {
+      e.stopImmediatePropagation() // let the browser deliver its native paste event
+    }
+  },true)
+  window.addEventListener('paste', e => {
+    if (modal !== 'join' || !e.clipboardData) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    inbox.push({type:'paste',text:e.clipboardData.getData('text/plain').slice(0,512)})
+  },true)
   window.addEventListener('pagehide',leave)
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   return {
@@ -111,7 +178,7 @@ globalThis.PipMartBridge = (() => {
       window.iuiu?.channel?.lifecycle?.gameReady?.()
       return JSON.stringify({lang:params.get('lang')||navigator.language,code:params.has('practice')?'':invitation()})
     },
-    link,
+    link, dialog, copy,
     poll() {
       lastTick = performance.now()
       if (!inbox.length) return ''
@@ -126,7 +193,7 @@ globalThis.PipMartBridge = (() => {
         case 'leave': leave(); break
         case 'input': room?.setMyState(data); break
         case 'frame': if (room?.isHost) room.emit('frame',data); break
-        case 'run': if (room) run={n:data.n,token:client.leaderboards.startRun('global').then(r=>r.token).catch(()=>null)}; break
+        case 'run': run={n:data.n,token:getClient().then(api=>api.leaderboards.startRun(board)).then(r=>r.token).catch(()=>null)}; break
         case 'submit': post(data); break
         case 'top': top(); break
       }

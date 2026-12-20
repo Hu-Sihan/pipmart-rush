@@ -254,7 +254,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			done: false,
 		};
 		async function loadAsset() {
-			const asset = {"index.wasm":{"path":"runtime/godot-9ed85643181ce4cb0434.bin","integrity":"sha256-nthWQxgc5MsENNj2nBaR3xyPIGhSV4qU02DQEHjZcDE="},"index.pck":{"path":"runtime/pack-5259ad7582daa31ba2d3.bin","integrity":"sha256-UlmtdYLaoxui02rD4i1GnHF06NH4+urplchX4TnR+04="}}[file]
+			const asset = {"index.wasm":{"path":"runtime/godot-9ed85643181ce4cb0434.bin","integrity":"sha256-nthWQxgc5MsENNj2nBaR3xyPIGhSV4qU02DQEHjZcDE="},"index.pck":{"path":"runtime/pack-a307669134ad60c8ad7d.bin","integrity":"sha256-owdmkTStYMitfWkuGAuQMa1ZUV/yuqhhLjM67J/iMYM="}}[file]
 			if (!asset) return fetch(file)
 			if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
 				const local = await fetch(file)
@@ -1041,7 +1041,7 @@ if (typeof window !== 'undefined') {
 }
 </script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10750644,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10758980,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

@@ -153,6 +153,78 @@ func _dash_hits() -> bool:
 	return true
 
 
+func _disconnects() -> bool:
+	race.reset(8,true)
+	race.seat(["host","guest"])
+	race.deal()
+	race.g.countdown=120
+	race.seat(["host","new"])
+	assert(race.g.p[1].id=="guest" and race.g.p[1].offline and race.g.p[2].id=="new")
+	race.seat(["host","guest","new"])
+	race.g.countdown=0
+	var host: Dictionary=race.g.p[0]
+	var guest: Dictionary=race.g.p[1]
+	guest.phase="shop"
+	_place(guest,-12.4,0)
+	race._take_unit(guest,35)
+	race.seat(["host","new"])
+	assert(race.g.p[1].id=="guest" and guest.offline and not race.active(guest))
+	assert(race.participating(guest) and race.active(race.g.p[3]))
+	var frozen:=guest.duplicate(true)
+	host.phase="shop"
+	_place(host,-13,0)
+	host.dash=0.1
+	race._collide(host)
+	assert(not host.dash_hit)
+	inputs={"guest":{"x":1,"d":1,"e":1}}
+	_advance(18)
+	assert(guest==frozen and race.g.taken[35].size()==1)
+	race.seat(["guest","host","new"])
+	assert(not guest.offline and race.active(guest) and guest.i==1 and guest.bag==[1])
+
+	# A vacant register can be reused while the disconnected scan is frozen.
+	guest.phase="scan"
+	guest.register=1
+	guest.timer=0.3
+	guest.total=1
+	race.seat(["host","new"])
+	assert(not race.busy(1))
+	_advance(24)
+	assert(guest.timer==0.3 and guest.bag==[1])
+	race._take_unit(host,27)
+	race._lock(host,1)
+	race.seat(["host","guest","new"])
+	assert(guest.register!=1 and race.busy(guest.register) and race.busy(1))
+	_advance(24)
+	assert(guest.bag.is_empty())
+
+	# The last connected shopper can finish without a disconnected rival.
+	for bots in [true,false]:
+		race.reset(9,bots)
+		race.seat(["host","guest"])
+		race.deal()
+		race.g.countdown=0
+		race.seat(["host"])
+		guest=race.g.p[1]
+		host=race.g.p[0]
+		var item: int=host.items[1]
+		host.phase="scan"
+		host.register=0
+		host.left.fill(0)
+		host.left[item]=1
+		host.score=1700
+		race._take_unit(host,Race.shelves.find_custom(func(s):return s.item==item))
+		host.timer=0.0
+		_advance(1)
+		assert(race.over() and host.score==2300 and guest.offline and not guest.finished_at and not guest.score)
+		assert(not race.g.p[2].score and not race.g.p[2].finished_at)
+		var result:=race.g.duplicate(true)
+		race.seat(["guest","new"])
+		_advance(1)
+		assert(race.over() and result==race.g)
+	return true
+
+
 func _test() -> bool:
 	var start := Time.get_ticks_msec()
 	race = Race.new()
@@ -364,5 +436,6 @@ func _test() -> bool:
 	_advance(1)
 	assert(race.over() and p.phase=="done" and p.score==2300 and not race.busy(0))
 	assert(p.bag.is_empty() and unused[1] not in race.g.taken[27])
+	assert(_disconnects())
 	print("PipMart race tests, three dash impacts and manual recovery passed.")
 	return true

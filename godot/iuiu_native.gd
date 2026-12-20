@@ -5,7 +5,7 @@ extends Node
 signal message(packet: Dictionary)
 signal _authenticated
 
-const BOARD := "/leaderboards/global"
+const BOARD := "/leaderboards/finish-time"
 var _config: Dictionary
 var _endpoint := ""
 var _token := ""
@@ -23,7 +23,7 @@ var _ping_at := 0
 var _round := -1
 var _ticket := ""
 var _issuing := false
-var _pending_score := 0
+var _pending_score := {}
 
 
 func setup(config: Dictionary) -> void:
@@ -47,7 +47,7 @@ func send(action: String, data: Dictionary) -> void:
 			_start_run(int(data.n), _epoch)
 		"submit":
 			if int(data.n) == _round:
-				_submit(int(data.score), _epoch)
+				_submit(data, _epoch)
 		"top":
 			_top()
 
@@ -134,7 +134,7 @@ func _leave() -> void:
 	_round = -1
 	_ticket = ""
 	_issuing = false
-	_pending_score = 0
+	_pending_score = {}
 
 
 func _exit_tree() -> void:
@@ -233,32 +233,35 @@ func _accept(packet: Dictionary) -> void:
 
 
 func _start_run(n: int, epoch: int) -> void:
-	if not _connected or n == _round:
+	if n == _round:
 		return
 	_round = n
 	_ticket = ""
 	_issuing = true
-	_pending_score = 0
-	var result := await _request(BOARD + "/runs", {})
+	_pending_score = {}
+	var result := {}
+	if await _guest() and epoch == _epoch and n == _round:
+		result = await _request(BOARD + "/runs", {})
 	if epoch != _epoch or n != _round:
 		return
 	_ticket = result.get("token","")
 	_issuing = false
-	if _pending_score > 0:
+	if not _pending_score.is_empty():
 		_submit(_pending_score,epoch)
 
 
-func _submit(score: int, epoch: int) -> void:
-	if score <= 0 or score > 50000 or score % 100 != 0:
+func _submit(data: Dictionary, epoch: int) -> void:
+	if data.score <= 0 or data.score > 90000 or data.score + data.elapsed_ms != 90001:
 		return
 	if _issuing:
-		_pending_score = score
+		_pending_score = data
 		return
 	if not _ticket:
 		message.emit({"type":"posted","ok":false})
 		return
 	var n := _round
-	var payload := {"score":score, "runToken":_ticket, "metadata":{"room":_code,"round":n}}
+	var payload := {"score":data.score, "runToken":_ticket,
+		"metadata":{"room":_code if _code else "solo","round":n,"elapsedMs":data.elapsed_ms}}
 	_ticket = ""
 	var result := await _request(BOARD + "/scores", payload)
 	if epoch == _epoch and n == _round:
@@ -268,11 +271,6 @@ func _submit(score: int, epoch: int) -> void:
 func _top() -> void:
 	var result := {}
 	if await _guest():
-		result = await _request(BOARD + "?scope=all&limit=20")
-	var entries := []
-	if result.get("entries") is Array:
-		for entry in result.entries:
-			if not entry is Dictionary or entry.get("displayName") in ["VerifyBot-A","VerifyBot-B"]:
-				continue
-			entries.append({"displayName":str(entry.get("displayName","Guest")), "score":int(entry.get("score",0))})
-	message.emit({"type":"top", "entries":entries, "failed":not result.get("entries") is Array})
+		result = await _request(BOARD + "?scope=all&limit=100")
+	var ok := result.get("entries") is Array
+	message.emit({"type":"top", "entries":result.entries if ok else [], "failed":not ok})

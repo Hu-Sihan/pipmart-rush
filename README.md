@@ -4,7 +4,9 @@
 
 Race through a supermarket with up to three friends. Each player has 90 seconds to buy 18 items with a cart that holds 10. One scarce item appears on everyone's list. The shelves refill, and a well-aimed dash can knock an opponent down or send their cart flying.
 
-Create a room and share the invite link. Guests join without signing up. The host can fill open slots with AI and start the countdown. Solo practice works offline.
+Create a room and share the invite link or room code. Guests can open the link or choose **Join room** and paste either one. No sign-up is required. If a player disconnects, their seat and cart are held until they return or the round ends. Solo practice works offline.
+
+The **Fastest finishes** board ranks each player's fastest complete shopping list, timed from GO to the last required scan. Both solo and multiplayer finishes qualify when connected. A timeout or automatic fourth-place settlement does not qualify.
 
 ## Controls
 

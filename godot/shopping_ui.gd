@@ -37,6 +37,8 @@ var _stamp := 0
 var _phase := "menu"
 var _dialog := ""
 var _entries: Array = []
+var _page := 0
+const PER_PAGE := 7
 var _font := FontVariation.new()
 var _root := Control.new()
 var _hud := Control.new()
@@ -45,6 +47,7 @@ var _shade := ColorRect.new()
 var _card := Control.new()
 var _toast := Label.new()
 var _url := LineEdit.new()
+var _join_code := LineEdit.new()
 var _buttons: Dictionary[String, Button] = {}
 var _fade: Tween
 var _finger := -1
@@ -97,6 +100,8 @@ func setup(zh: bool) -> void:
 	_card.draw.connect(_draw_card)
 	_shade.mouse_force_pass_scroll_events = false
 	_button("create", _card, GOLD, preload("res://ui/invite.svg"))
+	_button("join", _card, MINT)
+	_button("connect", _card, GOLD)
 	_button("practice", _card, TILE)
 	_button("share", _card, MINT, preload("res://ui/invite.svg"))
 	_button("bots", _card, TILE)
@@ -104,6 +109,9 @@ func setup(zh: bool) -> void:
 	_button("leave", _card, TILE)
 	_button("close", _card, GOLD)
 	_button("copy", _card, MINT)
+	_button("copy_code", _card, MINT)
+	_button("prev", _card, TILE)
+	_button("next", _card, TILE)
 	_button("list", _hud, PAPER, preload("res://ui/list.svg"))
 	_button("action", _hud, GOLD)
 	_button("dash", _hud, Color("ff8463"), preload("res://ui/dash.svg"))
@@ -123,6 +131,20 @@ func setup(zh: bool) -> void:
 	_url.add_theme_font_size_override("font_size", 16)
 	_url.add_theme_stylebox_override("read_only", _style(Color.WHITE, 12, 2))
 	_url.add_theme_color_override("font_uneditable_color", INK)
+	_card.add_child(_join_code)
+	_join_code.position = Vector2(27,174)
+	_join_code.size = Vector2(368,60)
+	_join_code.max_length = 512
+	_join_code.placeholder_text = _t("Room code or invite link","房间码或邀请链接")
+	_join_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_join_code.add_theme_font_override("font", _font)
+	_join_code.add_theme_font_size_override("font_size", 20)
+	_join_code.add_theme_color_override("font_color", INK)
+	_join_code.add_theme_color_override("font_placeholder_color", MUTED)
+	_join_code.add_theme_color_override("caret_color", INK)
+	_join_code.add_theme_stylebox_override("normal", _style(Color.WHITE, 12, 2))
+	_join_code.add_theme_stylebox_override("focus", _style(Color.WHITE, 12, 3))
+	_join_code.text_submitted.connect(func(_value): _press("connect"))
 	_root.add_child(_toast)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -206,10 +228,10 @@ func refresh(data: Dictionary) -> void:
 	if _phase != data.phase:
 		_phase = data.phase
 		if _phase == "results": _toast.hide()
-		_dialog = ""
-		opened = false
-		_stop_drag()
-		_layout()
+		if opened: _modal("")
+		else:
+			_stop_drag()
+			_layout()
 	else:
 		_update()
 
@@ -217,6 +239,7 @@ func refresh(data: Dictionary) -> void:
 func _modal(kind: String) -> void:
 	_toast.hide()
 	_dialog = kind
+	command.emit("dialog",kind)
 	opened = not kind.is_empty()
 	_stop_drag()
 	_layout()
@@ -228,10 +251,17 @@ func invite(link: String) -> void:
 	_url.select_all()
 
 
+func paste_invite(text: String) -> void:
+	if _dialog!="join": return
+	_join_code.text = text.strip_edges()
+	_join_code.caret_column = _join_code.text.length()
+
+
 func leaders(entries: Array) -> void:
 	if _dialog != "loading":
 		return
 	_entries = entries
+	_page = 0
 	_modal("leaders")
 
 
@@ -251,10 +281,37 @@ func notify(message: String, good := true) -> void:
 	_fade.tween_callback(_toast.hide)
 
 
+static func room_code(value: String) -> String:
+	var code := value.strip_edges()
+	if code.contains("?"):
+		var query := code.get_slice("?",1).get_slice("#",0)
+		code = ""
+		for arg in query.split("&"):
+			if arg.get_slice("=",0) in ["room","iuiu_room","roomCode"]:
+				code = arg.get_slice("=",1).uri_decode().strip_edges()
+				break
+	if code.length()<3 or code.length()>20: return ""
+	for ch in code:
+		if not ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-": return ""
+	return code.to_upper()
+
+
 func _press(key: String) -> void:
 	if _phase == "playing" and _buttons.has(key):
 		_buttons[key].release_focus()
 	match key:
+		"join":
+			_join_code.clear()
+			_modal("join")
+			_join_code.grab_focus()
+		"connect":
+			var code := room_code(_join_code.text)
+			if not code:
+				notify(_t("Enter a valid room code","请输入有效房间码"),false)
+				_join_code.grab_focus()
+				return
+			_modal("")
+			command.emit("join",code)
 		"list":
 			_modal("" if opened else "list")
 		"close":
@@ -271,9 +328,14 @@ func _press(key: String) -> void:
 		"top":
 			_modal("loading")
 			command.emit("top", null)
+		"prev", "next":
+			_page += 1 if key=="next" else -1
+			_layout()
 		"copy":
 			_url.select_all()
 			command.emit("copy", _url.text)
+		"copy_code":
+			command.emit("copy_code", _data.code)
 		"share":
 			command.emit("invite", null)
 		_:
@@ -289,10 +351,14 @@ func _input(event: InputEvent) -> void:
 	if not _root.is_inside_tree():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_TAB, KEY_Q] and _phase == "playing" and _dialog in ["", "list"]:
+		if _dialog=="invite" and event.keycode==KEY_C and (event.ctrl_pressed or event.meta_pressed):
+			_press("copy")
+		elif event.keycode in [KEY_TAB, KEY_Q] and _phase == "playing" and _dialog in ["", "list"]:
 			_press("list")
-		elif opened and event.keycode in [KEY_ESCAPE, KEY_E]:
+		elif opened and (event.keycode==KEY_ESCAPE or (event.keycode==KEY_E and _dialog!="join")):
 			_modal("")
+		elif not opened and event.keycode==KEY_ESCAPE and _phase in ["connecting","lobby","waiting","reconnecting"]:
+			_press("leave")
 		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not get_viewport().gui_get_focus_owner():
 			if opened or _phase == "results": _press("close")
 			elif _phase == "lobby" and _data.host: _press("begin")
@@ -362,6 +428,7 @@ func _layout() -> void:
 	for b in _buttons.values():
 		b.hide()
 	_url.visible = _dialog == "invite"
+	_join_code.visible = _dialog == "join"
 	var w := _root.size.x
 	if not opened and _phase not in ["countdown", "results"]:
 		var right := w - 16
@@ -374,12 +441,24 @@ func _layout() -> void:
 			_show("mute", Rect2(right - 101, 15, 46, 46))
 	if opened:
 		_show("close", Rect2(27, 375, 368, 54), _t("Back", "返回"))
+		if _dialog=="join":
+			_show("connect", Rect2(27, 262, 368, 56), _t("Join room","加入房间"), 21)
+			_show("close", Rect2(27, 339, 368, 46), _t("Back","返回"), 17)
+		if _dialog=="leaders" and _entries.size()>PER_PAGE:
+			_show("prev", Rect2(27, 328, 115, 36), _t("Previous","上一页"), 16, _page>0)
+			_show("next", Rect2(280, 328, 115, 36), _t("Next","下一页"), 16, (_page+1)*PER_PAGE<_entries.size())
 		if _url.visible:
-			_show("copy", Rect2(27, 268, 368, 56), _t("Copy invite link", "复制邀请链接"))
+			_show("copy", Rect2(27, 266, 178, 54), _t("Copy invite link", "复制邀请链接"), 18)
+			_show("copy_code", Rect2(217, 266, 178, 54), _t("Copy room code", "复制房间号"), 18)
 	elif _phase in ["menu", "connecting"]:
 		var joining := _phase == "connecting"
-		_show("create", Rect2(27, 134, 368, 59), _t("Connecting…", "正在连接…") if joining else _t("Create room", "创建联机房间"), 22, not joining)
-		_show("practice", Rect2(27, 207, 368, 46), _t("Solo practice vs AI", "单人练习  ·  对战 AI"), 17, not joining)
+		if joining:
+			_show("create", Rect2(27, 134, 368, 59), _t("Connecting…","正在连接…"), 22, false)
+			_show("leave", Rect2(27, 207, 368, 46), _t("Cancel","取消连接"), 17)
+		else:
+			_show("create", Rect2(27, 134, 178, 59), _t("Create room","创建房间"), 20)
+			_show("join", Rect2(217, 134, 178, 59), _t("Join room","加入房间"), 20)
+			_show("practice", Rect2(27, 207, 368, 46), _t("Solo practice vs AI", "单人练习  ·  对战 AI"), 17)
 	elif _phase in ["lobby", "waiting", "reconnecting"]:
 		_show("leave", Rect2(27, 390, 368, 39), _t("Leave room", "退出房间"), 16)
 	elif _phase == "results":
@@ -451,7 +530,7 @@ func nameplates(g: Dictionary, camera: Camera3D) -> void:
 	var inverse := _hud.get_global_transform_with_canvas().affine_inverse()
 	for tag in _tags: tag.hide()
 	for player in _data.scores:
-		if player.self or player.finished: continue
+		if player.self or player.finished or player.offline: continue
 		var p: Dictionary = g.p[player.seat]
 		var tag := _tags[player.seat]
 		var point := inverse * camera.unproject_position(Vector3(p.x,2.55,p.z))
@@ -476,10 +555,10 @@ func _draw_hud() -> void:
 	for player in _data.scores:
 		var y := 80 + i * 34
 		var ink := INK if player.self else PAPER
-		c.draw_style_box(_style(GOLD if player.self else INK, 12), Rect2(15, y, 148, 30))
+		c.draw_style_box(_style(MUTED if player.offline else (GOLD if player.self else INK), 12), Rect2(15, y, 148, 30))
 		c.draw_circle(Vector2(30, y + 15), 6, SEATS[int(player.seat) % 4], true, -1, true)
 		_text(c, ("✓ " if player.complete else "") + player.name, 43, y + 15, 68, 15, ink, HORIZONTAL_ALIGNMENT_LEFT)
-		_text(c, str(player.score), 111, y + 15, 42, 16, ink, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(c, _t("Offline","掉线") if player.offline else str(player.score), 111, y + 15, 44, 16, ink, HORIZONTAL_ALIGNMENT_RIGHT)
 		i += 1
 	if _data.state == "locked":
 		c.draw_style_box(_style(PAPER, 22, 3), Rect2(w * .5 - 183, h - 157, 366, 138))
@@ -557,14 +636,20 @@ func _draw_card() -> void:
 		"invite":
 			_text(c, _t("Room ", "房间 ") + _data.code, 24, 90, 374, 32)
 			_text(c, _t("Share this link to play together.", "把链接发给好友，点开就能加入房间。"), 24, 145, 374, 18, MUTED)
+		"join":
+			_text(c, _t("Join room","加入房间"), 24, 77, 374, 32)
+			_text(c, _t("Enter a room code or paste an invite link.", "输入好友的房间码，或粘贴邀请链接。"), 24, 131, 374, 17, MUTED)
 		"leaders", "loading":
-			_text(c, _t("Top shoppers", "全球排行榜"), 24, 63, 374, 28)
+			_text(c, _t("Fastest finishes", "全球通关用时榜"), 24, 53, 374, 27)
+			_text(c, _t("Personal best · Fastest first", "每人取最快一次 · 用时越短排名越高"), 24, 83, 374, 16, MUTED)
 			if _entries.is_empty() or _dialog == "loading":
-				_text(c, "…" if _dialog == "loading" else _t("No scores yet", "暂无成绩"), 24, 205, 374, 21, MUTED)
+				_text(c, "…" if _dialog == "loading" else _t("Finish your list to set a time", "结清全部清单，留下首个通关纪录"), 24, 205, 374, 20, MUTED)
 			else:
-				for i in mini(8, _entries.size()):
+				for i in range(_page*PER_PAGE,mini((_page+1)*PER_PAGE, _entries.size())):
 					var entry: Dictionary = _entries[i]
-					_rank(i, str(entry.get("displayName", "Guest")), int(entry.get("score", 0)), 109 + 32 * i, false)
+					_rank(i, entry.name, _time_text(entry.ms), 116 + 32 * (i%PER_PAGE), entry.self)
+				if _entries.size()>PER_PAGE:
+					_text(c, "%d / %d" % [_page+1,ceili(float(_entries.size())/PER_PAGE)],145,346,132,16,MUTED)
 		_:
 			if _phase in ["menu", "connecting"]:
 				_draw_home()
@@ -576,8 +661,9 @@ func _draw_card() -> void:
 				_text(c, title, 24, 79, 374, 36)
 				for i in _data.scores.size():
 					var entry: Dictionary = _data.scores[i]
-					var suffix := "  ✓  %.1fs" % entry.finished if entry.complete else ""
-					_rank(i, entry.name+suffix, entry.score, 142 + 47 * i, entry.self)
+					var suffix := _t(" · Offline"," · 掉线") if entry.offline else ("  ✓" if entry.complete else "")
+					var value := _time_text(roundi(entry.finished*1000)) if entry.complete else str(entry.score)+_t(" pts"," 分")
+					_rank(i, entry.name+suffix, value, 142 + 47 * i, entry.self)
 				var status := _t("Round results", "本局成绩")
 				if not _data.ended: status = _t("Other shoppers still playing", "等待其他选手完成") + "  ·  %ds" % _data.time
 				elif _data.auto: status = _t("Three finished · paid items only", "已有 3 人完成 · 按已结账商品计分")
@@ -586,11 +672,15 @@ func _draw_card() -> void:
 				_draw_lobby()
 
 
-func _rank(index: int, title: String, score: int, y: int, mine: bool) -> void:
+func _time_text(ms: int) -> String:
+	return "%d:%02d.%03d" % [floori(ms/60000.0),floori(ms/1000.0)%60,ms%1000]
+
+
+func _rank(index: int, title: String, value: String, y: int, mine: bool) -> void:
 	_card.draw_style_box(_style(GOLD if mine else TILE, 9), Rect2(26, y - 15, 370, 30))
 	_text(_card, str(index + 1), 32, y, 31, 18, RED if index == 0 else GREEN)
 	_text(_card, title, 77, y, 209, 17, INK, HORIZONTAL_ALIGNMENT_LEFT)
-	_text(_card, str(score), 291, y, 89, 19, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(_card, value, 287, y, 98, 18, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw_home() -> void:
