@@ -23,12 +23,23 @@ var _left: int
 var _right: int
 var _grip := 0.0
 var _speed := 0.0
-var _bag := BoneAttachment3D.new()
+var _bag: BoneAttachment3D
+var skin := -1
 
 
-func setup(index: int) -> void:
-	_model = MODELS[index].instantiate()
-	_model.scale = Vector3.ONE * SCALES[index]
+static func character(index: int) -> Node3D:
+	var actor: Node3D = MODELS[index].instantiate()
+	actor.scale = Vector3.ONE * SCALES[index]
+	return actor
+
+
+func dress(index: int) -> void:
+	if index==skin: return
+	if _model: _model.free()
+	skin = index
+	_grip = 0.0
+	_speed = 0.0
+	_model = character(index)
 	add_child(_model)
 	_anim = _model.find_children("*", "AnimationPlayer")[0]
 	_rig = _model.find_children("*", "Skeleton3D")[0]
@@ -38,8 +49,6 @@ func setup(index: int) -> void:
 	_right = _rig.find_bone("arm-right")
 	assert(mini(_torso, mini(_left, _right)) >= 0)
 	assert(_head >= 0 and _anim.has_animation(&"die"))
-	add_child(stars)
-	stars.hide()
 	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_anim.deterministic = true
 	for clip in [&"idle", &"walk"]:
@@ -48,6 +57,11 @@ func setup(index: int) -> void:
 	_anim.advance(0.0)
 	_make_bag()
 
+
+func setup(index: int) -> void:
+	dress(index)
+	add_child(stars)
+	stars.hide()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.49
 	ring.outer_radius = 0.59
@@ -104,6 +118,7 @@ func _pose(bone: int, target: Quaternion) -> void:
 
 
 func _make_bag() -> void:
+	_bag = BoneAttachment3D.new()
 	_rig.add_child(_bag)
 	_bag.bone_name = &"torso"
 	_bag.hide()

@@ -19,6 +19,17 @@ func _run() -> void:
 	game._muted = true
 	root.add_child(game)
 	assert(not game.get_node("Market/Store/PipMart").has_node("C11_地面导向"))
+	var camera_at: Vector3 = game.cam.position
+	game._process(0.05)
+	assert(not camera_at.is_equal_approx(game.cam.position))
+	var avatar = game.world._shoppers[0].avatar
+	for i in 4:
+		game.session.command("skin",i)
+		game._process(0.016)
+		assert(game.ui._picker.visible and game.ui._picker.selected==i)
+		assert(avatar.skin==i and avatar._bag.get_parent()==avatar._rig)
+		assert(avatar._model.scene_file_path==avatar.MODELS[i].resource_path)
+		assert(avatar.stars.get_child_count()==3)
 	var race: Race = game.session.race
 	var stalls = game.world._stalls
 	var p: Dictionary = race.g.p[0]
@@ -89,6 +100,7 @@ func _run() -> void:
 	p = race.g.p[0]
 	p.phase = "shop"
 	game._process(0.016)
+	assert(avatar.skin==3 and not game.ui._picker.visible)
 	assert(game.ui._data.guide.is_empty())
 	race._take_unit(p,27)
 	race._take_unit(p,37)

@@ -43,6 +43,7 @@ func setup(index: int, rack: Rack, stalls: Stalls) -> void:
 
 func draw(g: Dictionary, p: Dictionary, dt: float, local: bool, item: Dictionary) -> void:
 	# Simulation owns the two poses. No second physics body or prediction runs here.
+	avatar.dress(p.skin)
 	var at := Vector3(p.x, 0, p.z)
 	var basket := Vector3(p.cx, 0, p.cz)
 	var velocity := Vector3(p.vx, 0, p.vz)

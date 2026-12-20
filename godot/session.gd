@@ -11,6 +11,8 @@ const PREDICTED := ["wait", "shop", "loose", "exit"]
 signal outgoing(action: String, data: Dictionary)
 signal failed
 var race := Race.new()
+var skin := 0
+var _skins := {}
 var code := ""
 var my_id := "local"
 var owner := ""
@@ -64,6 +66,7 @@ func _reset(n: int, bots: bool) -> void:
 	race.reset(n,bots)
 	race.g.countdown = null
 	race.seat(_ids())
+	_apply_skins()
 	_before.clear()
 	_last_frame = {}
 	_old_frame = {}
@@ -80,6 +83,21 @@ func _reset(n: int, bots: bool) -> void:
 func _ids() -> Array:
 	if not linked: return [my_id]
 	return members.map(func(m): return m.id)
+
+
+func _apply_skins() -> void:
+	var unused := [0,1,2,3]
+	for p in race.g.p:
+		if race._cpu(p): continue
+		var selected: int = skin if p.id==my_id else _skins.get(p.id,p.skin)
+		unused.erase(selected)
+		if p.skin!=selected:
+			p.skin = selected
+			_next_snapshot = 0.0
+	for p in race.g.p:
+		if not race._cpu(p): continue
+		p.skin = p.i if p.i in unused else unused.front()
+		unused.erase(p.skin)
 
 
 func _assign() -> void:
@@ -104,6 +122,10 @@ func _begin() -> void:
 
 func command(action: String, value = null) -> void:
 	match action:
+		"skin":
+			if phase!="menu" or not _int_range(value,0,3): return
+			skin = int(value)
+			_apply_skins()
 		"practice":
 			if phase != "menu": return
 			solo = true
@@ -113,7 +135,7 @@ func command(action: String, value = null) -> void:
 			if phase != "menu": return
 			connecting = true
 			_deadline = Time.get_ticks_msec()+15000
-			outgoing.emit("join", {"code":str(value) if action == "join" else ""})
+			outgoing.emit("join", {"code":str(value) if action == "join" else "", "skin":skin})
 		"bots":
 			if host and phase == "lobby":
 				# Changing the next roster must not reactivate an early-finished race.
@@ -142,6 +164,7 @@ func leave() -> void:
 	owner = ""
 	code = ""
 	members = []
+	_skins.clear()
 	_reset(1,false)
 
 
@@ -166,10 +189,14 @@ func receive(msg: Dictionary) -> void:
 			var was_host := host
 			var roster := []
 			var states := {}
+			var choices := {}
 			for m in msg.members:
 				if not m is Dictionary or not m.get("id") is String: return
 				roster.append({"id":m.id, "name":str(m.get("name","Guest")).left(15), "host":m.id==msg.host, "self":m.id==msg.me})
 				var state = m.get("state")
+				if m.id==msg.me: choices[m.id] = skin
+				elif state is Dictionary and _int_range(state.get("skin"),0,3):
+					choices[m.id] = int(state.skin)
 				if state is Dictionary and state.get("n") == race.g.n:
 					states[m.id] = _controls(state)
 			if not roster.any(func(m): return m.id == msg.me): return
@@ -177,7 +204,12 @@ func receive(msg: Dictionary) -> void:
 			owner = msg.host
 			code = msg.code
 			members = roster
-			for m in roster: names[m.id] = m.name
+			# A join can precede the first player_state. Lock each choice once racing.
+			_skins.merge(choices,race.g.countdown==null or race.over())
+			for i in roster.size():
+				var m: Dictionary = roster[i]
+				names[m.id] = m.name
+				m.skin = _skins.get(m.id,i)
 			if not online: _last_input = {}
 			connecting = false
 			linked = true
@@ -194,6 +226,7 @@ func receive(msg: Dictionary) -> void:
 				_assign()
 			elif host and old_ids != _ids():
 				_assign()
+			if host: _apply_skins()
 		"frame":
 			if not online or host or msg.sender != owner or not _valid(msg.get("g")): return
 			_accept_frame(msg.g)
@@ -246,6 +279,8 @@ static func _valid(g) -> bool:
 	for i in 4:
 		var p = g.p[i]
 		if not p is Dictionary or p.get("i")!=i or not p.get("id") is String or ids.has(p.id): return false
+		if not _int_range(p.get("skin",i),0,3): return false
+		p.skin = int(p.get("skin",i))
 		if not p.has("offline"): p.offline = false
 		if not p.offline is bool or (p.offline and (p.id=="cpu%d"%i or g.countdown==null)): return false
 		ids[p.id] = true
@@ -371,7 +406,7 @@ func advance(control: Dictionary) -> void:
 		if _resend <= 0.0 or control != _last_input:
 			_last_input = control.duplicate()
 			_resend = 0.75
-			outgoing.emit("input",control.merged({"n":g.n}))
+			outgoing.emit("input",control.merged({"n":g.n,"skin":skin},true))
 	_elapsed += DT
 	if g.countdown != null and not race.over():
 		_before = g.p.map(func(p):return p.duplicate())

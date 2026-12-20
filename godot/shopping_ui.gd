@@ -13,6 +13,7 @@ const TILE := Color("f2e9cf")
 const SEATS := [Color("ed5442"), Color("37a4fc"), Color("ffb32b"), Color("985ce4")]
 const CARD := Vector2(422, 454)
 const Race = preload("res://race.gd")
+const Picker = preload("res://character_picker.gd")
 const MAP = Race.MAP
 const ORANGE := preload("res://ui/orange.svg")
 const CART := preload("res://ui/cart.svg")
@@ -45,6 +46,7 @@ var _hud := Control.new()
 var _tags: Array[Label] = []
 var _shade := ColorRect.new()
 var _card := Control.new()
+var _picker := Picker.new()
 var _toast := Label.new()
 var _url := LineEdit.new()
 var _join_code := LineEdit.new()
@@ -98,6 +100,10 @@ func setup(zh: bool) -> void:
 		_tags.append(tag)
 		tag.hide()
 	_card.draw.connect(_draw_card)
+	_card.add_child(_picker)
+	_picker.position = Vector2(27,90)
+	_picker.setup(_font)
+	_picker.chosen.connect(func(index): command.emit("skin",index))
 	_shade.mouse_force_pass_scroll_events = false
 	_button("create", _card, GOLD, preload("res://ui/invite.svg"))
 	_button("join", _card, MINT)
@@ -351,7 +357,9 @@ func _input(event: InputEvent) -> void:
 	if not _root.is_inside_tree():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if _dialog=="invite" and event.keycode==KEY_C and (event.ctrl_pressed or event.meta_pressed):
+		if _phase=="menu" and not opened and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+			command.emit("skin",posmod(_picker.selected+(1 if event.keycode==KEY_RIGHT else -1),4))
+		elif _dialog=="invite" and event.keycode==KEY_C and (event.ctrl_pressed or event.meta_pressed):
 			_press("copy")
 		elif event.keycode in [KEY_TAB, KEY_Q] and _phase == "playing" and _dialog in ["", "list"]:
 			_press("list")
@@ -417,12 +425,14 @@ func _layout() -> void:
 	_shade.size = _root.size
 	_hud.size = _root.size
 	var home := not opened and _phase in ["menu", "connecting"]
-	_card.size = Vector2(CARD.x,280) if home else CARD
+	_card.size = Vector2(CARD.x,400) if home else CARD
+	_picker.visible = home
+	_picker.process_mode = Node.PROCESS_MODE_INHERIT if home or _phase in ["lobby","waiting","reconnecting"] else Node.PROCESS_MODE_DISABLED
 	var brand := not opened and _phase in ["menu", "connecting", "lobby", "waiting", "reconnecting"]
 	var x := _root.size.x * .062 if brand and not _compact else (_root.size.x - CARD.x) * .5
 	var y := (_root.size.y - _card.size.y) * .5 + (83 if brand else 0)
 	_card.position = Vector2(x, y).round()
-	_shade.color = Color("103d4240") if brand or _phase == "countdown" else Color("062e399e")
+	_shade.color = Color("103d4259") if home else (Color("103d4240") if brand or _phase == "countdown" else Color("062e399e"))
 	_shade.visible = opened or _phase != "playing"
 	_hud.visible = not _shade.visible
 	for b in _buttons.values():
@@ -452,13 +462,14 @@ func _layout() -> void:
 			_show("copy_code", Rect2(217, 266, 178, 54), _t("Copy room code", "复制房间号"), 18)
 	elif _phase in ["menu", "connecting"]:
 		var joining := _phase == "connecting"
+		_picker.lock(joining)
 		if joining:
-			_show("create", Rect2(27, 134, 368, 59), _t("Connecting…","正在连接…"), 22, false)
-			_show("leave", Rect2(27, 207, 368, 46), _t("Cancel","取消连接"), 17)
+			_show("create", Rect2(27, 254, 368, 59), _t("Connecting…","正在连接…"), 22, false)
+			_show("leave", Rect2(27, 327, 368, 46), _t("Cancel","取消连接"), 17)
 		else:
-			_show("create", Rect2(27, 134, 178, 59), _t("Create room","创建房间"), 20)
-			_show("join", Rect2(217, 134, 178, 59), _t("Join room","加入房间"), 20)
-			_show("practice", Rect2(27, 207, 368, 46), _t("Solo practice vs AI", "单人练习  ·  对战 AI"), 17)
+			_show("create", Rect2(27, 254, 178, 59), _t("Create room","创建房间"), 20)
+			_show("join", Rect2(217, 254, 178, 59), _t("Join room","加入房间"), 20)
+			_show("practice", Rect2(27, 327, 368, 46), _t("Solo practice vs AI", "单人练习  ·  对战 AI"), 17)
 	elif _phase in ["lobby", "waiting", "reconnecting"]:
 		_show("leave", Rect2(27, 390, 368, 39), _t("Leave room", "退出房间"), 16)
 	elif _phase == "results":
@@ -471,7 +482,9 @@ func _update() -> void:
 		_card.queue_redraw()
 	if opened or _data.is_empty():
 		return
-	if _phase in ["lobby", "waiting", "reconnecting"]:
+	if _phase in ["menu","connecting"]:
+		_picker.select(_data.get("skin",0))
+	elif _phase in ["lobby", "waiting", "reconnecting"]:
 		var start: bool = _data.host and _phase == "lobby"
 		var caption := _t("Start game", "开始游戏") if start else _t("Waiting for host…", "等待房主开始…")
 		if _phase == "waiting": caption = _t("Join next round", "下局入场") + "  ·  %ds" % _data.time
@@ -685,10 +698,10 @@ func _rank(index: int, title: String, value: String, y: int, mine: bool) -> void
 
 func _draw_home() -> void:
 	var c := _card
-	_text(c, _t("Cart race", "限时抢购"), 28, 64, 218, 31, INK, HORIZONTAL_ALIGNMENT_LEFT)
-	c.draw_style_box(_style(MINT, 17), Rect2(269, 46, 125, 36))
-	_text(c, _t("1–4 players", "1–4 人"), 269, 64, 125, 18)
-	_text(c, _t("Shop and scan in 90 seconds. High score wins!", "90 秒内抢货结账，得分最高的玩家获胜！"), 22, 103, 378, 17, MUTED)
+	_text(c, _t("Pick a shopper", "选择角色"), 28, 58, 224, 29, INK, HORIZONTAL_ALIGNMENT_LEFT)
+	c.draw_style_box(_style(MINT, 17), Rect2(269, 40, 125, 36))
+	_text(c, _t("1–4 players", "1–4 人"), 269, 58, 125, 18)
+	_text(c, _t("90 seconds. Race to finish your list!", "90 秒内买齐清单，最快结账获胜！"), 22, 232, 378, 17, MUTED)
 
 
 func _draw_lobby() -> void:
@@ -704,9 +717,8 @@ func _draw_lobby() -> void:
 			_text(c, _t("+  Open", "+  空位"), x, y + 30, 180, 17, MUTED)
 			continue
 		var p: Dictionary = members[i]
-		c.draw_circle(Vector2(x + 28, y + 30), 19, INK, true, -1, true)
-		c.draw_circle(Vector2(x + 28, y + 30), 16, SEATS[i], true, -1, true)
-		_text(c, str(i + 1), x + 11, y + 29, 34, 19, PAPER)
+		c.draw_circle(Vector2(x + 28, y + 30), 23, SEATS[i], true, -1, true)
+		_picker.portrait(c,p.get("skin",i),Rect2(x+5,y+7,46,46),true)
 		_text(c, p.name, x + 57, y + 18, 112, 16, INK, HORIZONTAL_ALIGNMENT_LEFT)
 		var role := _t("Host", "房主") if p.host else _t("Guest", "好友")
 		if p.self: role += _t(" · You", " · 你")

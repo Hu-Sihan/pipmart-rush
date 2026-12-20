@@ -45,14 +45,14 @@ globalThis.PipMartBridge = (() => {
     inbox = []
     old?.leave()
   }
-  async function join(code) {
+  async function join(code, skin = 0) {
     leave()
     const key = generation
     try {
       const api = await getClient()
       if (key !== generation) return
       // A failed first handshake has no room handle to cancel an SDK retry.
-      const opts = { stateThrottleMs:50, autoReconnect:false, initialPlayerState:{x:0,z:0,e:0,d:0,f:0} }
+      const opts = { stateThrottleMs:50, autoReconnect:false, initialPlayerState:{x:0,z:0,e:0,d:0,f:0,skin} }
       const r = code ? await api.rooms.join(code, opts)
         : await api.rooms.create({name:'PipMart Rush',maxPlayers:4,isPublic:false},opts)
       if (key !== generation) return r.leave()
@@ -189,7 +189,7 @@ globalThis.PipMartBridge = (() => {
     send(action,json) {
       const data = JSON.parse(json)
       switch(action) {
-        case 'join': join(data.code); break
+        case 'join': join(data.code,data.skin); break
         case 'leave': leave(); break
         case 'input': room?.setMyState(data); break
         case 'frame': if (room?.isHost) room.emit('frame',data); break

@@ -13,6 +13,7 @@ var _me := ""
 var _auth_pending := false
 var _socket: WebSocketPeer
 var _code := ""
+var _skin := 0
 var _host := ""
 var _members := {}
 var _epoch := 0
@@ -35,6 +36,7 @@ func send(action: String, data: Dictionary) -> void:
 	match action:
 		"join":
 			_leave()
+			_skin = data.get("skin",0)
 			_join(str(data.get("code","")).strip_edges().to_upper(), _epoch)
 		"leave":
 			_leave()
@@ -205,7 +207,7 @@ func _accept(packet: Dictionary) -> void:
 			_connected = true
 			_retry_delay = 1000
 			_ping_at = Time.get_ticks_msec()+10000
-			_write({"type":"player_state", "patch":{"x":0, "z":0, "e":0, "d":0, "f":0}})
+			_write({"type":"player_state", "patch":{"x":0, "z":0, "e":0, "d":0, "f":0, "skin":_skin}})
 		"player_joined":
 			if packet.get("player") is Dictionary:
 				_add_member(packet.player)

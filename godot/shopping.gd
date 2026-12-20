@@ -5,8 +5,9 @@ const View = preload("res://race_view.gd")
 const HUD = preload("res://shopping_ui.gd")
 const Native = preload("res://iuiu_native.gd")
 const ARROWS := ["→","↘","↓","↙","←","↖","↑","↗"]
-const BOTS := ["Mochi","Pip","Bao","Kiki"]
+const BOTS := HUD.Picker.NAMES
 const LOCAL_WEB := "http://127.0.0.1:4690/"
+const PREFERENCES := "user://shopper.cfg"
 var session := Session.new()
 var ui := HUD.new()
 var world := View.new()
@@ -59,10 +60,13 @@ func _ready() -> void:
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--room="): invite = arg.trim_prefix("--room=").to_upper()
 			if arg == "--lang=en": zh = false
+	var saved := ConfigFile.new()
+	if saved.load(PREFERENCES)==OK:
+		session.command("skin",saved.get_value("shopper","skin",0))
 	add_child(ui)
 	ui.command.connect(_command)
 	ui.setup(zh)
-	_camera({},true,1.0)
+	_camera({},true,0.0)
 	if invite: session.command("join", invite)
 	_present()
 
@@ -110,6 +114,13 @@ func _copied(ok: bool, code: bool) -> void:
 
 func _command(action: String, value = null) -> void:
 	match action:
+		"skin":
+			if session.phase!="menu" or value==session.skin: return
+			session.command("skin",value)
+			var saved := ConfigFile.new()
+			saved.set_value("shopper","skin",session.skin)
+			saved.save(PREFERENCES)
+			_tone(455+session.skin*85)
 		"mute": _muted = value
 		"action":
 			if session.phase == "playing" and not ui.opened: _e += 1
@@ -177,6 +188,10 @@ func _physics_process(_delta: float) -> void:
 
 
 func _camera(p: Dictionary, intro: bool, dt: float) -> void:
+	if session.phase in ["menu","connecting"]:
+		cam.pan_home(dt)
+		_focus = cam.position - cam.basis.z*64 - Vector3.UP
+		return
 	var screen := get_viewport().get_visible_rect().size
 	var aspect := screen.x/maxf(1.0,screen.y)
 	var wide := aspect > 1.18
@@ -197,7 +212,7 @@ func _camera(p: Dictionary, intro: bool, dt: float) -> void:
 	if center.distance_to(_focus)>13 or dt>=1: gain = 1.0
 	_focus = _focus.lerp(center,gain)
 	cam.size = lerpf(cam.size,height,gain)
-	cam.rotation = Vector3(-.98,lerp_angle(cam.rotation.y,yaw,gain),0)
+	cam.rotation = Vector3(lerp_angle(cam.rotation.x,-.98,gain),lerp_angle(cam.rotation.y,yaw,gain),0)
 	cam.position = _focus + Vector3.UP + cam.basis.z*64
 
 
@@ -269,7 +284,7 @@ func _label(p: Dictionary) -> String:
 	if p.id == session.my_id: return _t("You","你")
 	if session.names.has(p.id): return session.names[p.id]
 	if not session.race._cpu(p): return _t("Player %d","玩家 %d") % (p.i+1)
-	return BOTS[p.i]+" · AI"
+	return BOTS[p.skin]+" · AI"
 
 
 func _present() -> void:
@@ -301,7 +316,7 @@ func _present() -> void:
 		if a.finished!=b.finished: return a.finished<b.finished
 		return a.seat<b.seat)
 	var ended := session.race.over()
-	var data := {"phase":phase,"code":session.code,"host":session.host,"bots":g.bots,"members":session.members,
+	var data := {"phase":phase,"skin":session.skin,"code":session.code,"host":session.host,"bots":g.bots,"members":session.members,
 		"countdown":countdown,"time":ceili(90.0-g.t),"scores":scores,"items":p.items,"goals":p.goals,"left":p.left,"bag":p.bag,
 		"find_cd":ceilf(session.race.find_cooldown(p)*10)/10,"find_time":0,"can_find":false,
 		"prompt":"","guide":"","cooldown":ceilf(p.cd*10)/10,"state":p.phase,"stunned":p.stun>0,"receipt":"","online":session.online,

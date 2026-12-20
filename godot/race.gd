@@ -166,7 +166,7 @@ func _start(p: Dictionary) -> void:
 
 
 func _racer(i: int, id := "", items := [], goals := []) -> Dictionary:
-	var p := {"i": i, "id": id if id else "cpu%d" % i, "offline":false, "score": 0, "lastD": 0, "lastE": 0,
+	var p := {"i": i, "skin": i, "id": id if id else "cpu%d" % i, "offline":false, "score": 0, "lastD": 0, "lastE": 0,
 		"lastF":0, "find_at":-FIND_COOLDOWN, "items":items, "goals":goals, "left":[], "finished_at":0.0}
 	_refill(p)
 	_start(p)
