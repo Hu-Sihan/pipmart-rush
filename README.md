@@ -1,29 +1,29 @@
 # PipMart Rush
 
-[Play on 11i](https://11i.xyz/hu-sihan/pipmart-rush) · [48h AI Multiplayer Game Jam #1](https://11i.xyz/jam)
+[Play on 11i](https://11i.xyz/hu-sihan/pipmart-rush) · [中文玩法与开发说明](godot/README.md) · [48h AI Multiplayer Game Jam #1](https://11i.xyz/jam)
 
-Race up to three friends through a toy supermarket. Your shopping list has 12 items and your cart holds 10. Dash into other carts to steal missing items, and make multiple trips to the checkouts before the 90-second timer runs out. Each needed item scores 100. A finished list earns a 500-point bonus. Extras are returned.
+Race through a supermarket with up to three friends. Each player has 90 seconds to buy 18 items with a cart that holds 10. One scarce item appears on everyone's list. The shelves refill, and a well-aimed dash can knock an opponent down or send their cart flying.
 
-Use **Invite** to copy the room link. Guests play without registration and bots take empty seats. The game uses Three.js, a Canvas fallback and the iuiu SDK for room admission, synchronized play, host migration and leaderboard run tokens. The room host simulates the match. Run tokens protect score submission, but the platform does not re-simulate gameplay.
+Create a room and share the invite link. Guests join without signing up. The host can fill open slots with AI and start the countdown. Solo practice works offline.
 
 ## Controls
 
-Move with WASD, arrows or drag. Use E to take a cart, grab goods or start scanning. Press Space or Shift to dash. Tab or Q opens the list. Touch players can use the on-screen buttons. The first cart is issued when you press Play.
+| Action | Keyboard |
+| --- | --- |
+| Move | WASD or arrow keys |
+| Take a cart, pick it up again, grab a product or confirm checkout | E |
+| Dash | Shift or Space |
+| Find an item | F |
+| Check your list | Tab or Q |
 
-## Build
+Touch players can drag to move and tap the action buttons. After checkout, walk through OUT for your next trip. Finish your list to earn 500 bonus points and leave the race. In a four-player race, the third finish ends the match. The remaining player keeps their points for items already scanned.
 
-Use Node.js 22 or later.
+## Build and deploy
 
-```sh
-npm ci
-npm test
-npm run dev
-```
+Open [godot/project.godot](godot/project.godot) in Godot 4.7.2 and run the main scene. To rebuild the browser version, install the matching export templates and use the standard Godot editor's **Web** preset. It writes to [web/](web/). On Windows you can also run `./godot/export_web.ps1` with the standard editor on PATH or set `GODOT4` to the executable.
 
-Open [local practice](http://127.0.0.1:4688/?practice=1&lang=en) or [中文练习](http://127.0.0.1:4688/?practice=1&lang=zh). Remove the practice parameter to use the live backend. Run `npm run build` for a self-contained `dist/index.html`.
+Serve the export locally with `python -m http.server 4690 --bind 127.0.0.1 --directory web` and open [localhost](http://127.0.0.1:4690/).
 
-The committed `assets/world.bin` contains the optimized 3D scene. The optional `pack-world.mjs` is for rebuilding that pack from the original sibling Godot art workspace. Regular builds need only this repository. The project config contains a browser publishable key. Account credentials are not included. Forks should configure their own project and invite URL before publishing.
+The 11i deployment tracks the **web/** directory on **main**. Commit the regenerated Web files along with the Godot sources. A push triggers the deployment. Keep private credentials out of the repository. The game only uses a browser publishable key.
 
-## Credits
-
-PipMart supermarket and grocery illustrations created for the game. Character models from [Kenney Mini Characters](https://kenney.nl/assets/mini-characters) (CC0). Fredoka by The Fredoka Project Authors under the SIL Open Font License. See [third-party notices](NOTICE.txt).
+[Third-party notices](godot/NOTICE.txt)

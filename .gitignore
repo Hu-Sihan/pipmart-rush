@@ -1,9 +1,7 @@
-node_modules/
-dist/
+.godot/
+godot/addons/
 .env*
-.agents/
-.iuiu*
-.playwright*
-.tmp/
+.iuiu/
 *.log
+node_modules/
 .DS_Store

@@ -1,0 +1,13 @@
+PipMart Rush
+
+Characters from Kenney Mini Characters (CC0)
+https://kenney.nl/assets/mini-characters
+
+Fredoka and Noto Sans SC are distributed under SIL OFL 1.1.
+See ui/fonts-OFL.txt for copyright and license notices.
+
+The Web export includes @iuiu-game/sdk 0.1.4 (MIT)
+https://11i.xyz
+
+Godot Engine (MIT) and third-party licenses
+https://godotengine.org/license/

@@ -1,0 +1,86 @@
+[gd_scene format=3 uid="uid://d3et0ilt4l8u5"]
+
+[ext_resource type="PackedScene" uid="uid://dxdb4fm3e6ae2" path="res://pipmart.glb" id="1_store"]
+[ext_resource type="Script" uid="uid://c22e0gx62f55y" path="res://market_camera.gd" id="2_camera"]
+
+[sub_resource type="Gradient" id="Gradient_teal"]
+colors = PackedColorArray(0.72, 0.935, 0.853, 1, 0.36, 0.61, 0.66, 1)
+
+[sub_resource type="GradientTexture2D" id="Texture_teal"]
+gradient = SubResource("Gradient_teal")
+width = 512
+height = 512
+fill = 1
+fill_from = Vector2(0.48, 0.463)
+fill_to = Vector2(0.725, 0.463)
+
+[sub_resource type="StandardMaterial3D" id="Material_base"]
+albedo_texture = SubResource("Texture_teal")
+
+[sub_resource type="PlaneMesh" id="Plane_base"]
+material = SubResource("Material_base")
+size = Vector2(250, 250)
+
+[sub_resource type="Environment" id="Environment_store"]
+background_mode = 1
+background_color = Color(0.337, 0.6, 0.644, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.93, 0.955, 1, 1)
+ambient_light_energy = 0.414
+
+[node name="Market" type="Node3D" unique_id=943329463]
+
+[node name="Store" parent="." unique_id=1689722937 instance=ExtResource("1_store")]
+
+[node name="Plant_025" parent="Store/PipMart/C10_招牌与绿植" parent_id_path=PackedInt32Array(1689722937, 98932038) index="4" unique_id=574002347]
+transform = Transform3D(0.9929324, 0, -0.118681245, 0, 1, 0, 0.118681245, 0, 0.9929324, -2.1, 0, 15.458)
+
+[node name="Floor" type="StaticBody3D" parent="." unique_id=69236855]
+
+[node name="Footprint" type="CollisionPolygon3D" parent="Floor" unique_id=263896256]
+transform = Transform3D(1, 0, 0, 0, 7.54979e-08, 1, 0, -1, 7.54979e-08, 0, -0.4, 0)
+depth = 0.8
+polygon = PackedVector2Array(-24, -4, -20, -7, -20, -14, -16, -18, -10, -18, -4, -12, -3, -12, -3, -16, 2, -21, 17, -21, 22, -16, 22, -9, 28, -3, 28, 7, 18, 17, 10, 17, 10, 21, -14.5, 21, -14.5, 14, -18, 14, -18.5674, 13.9839, -19.1331, 13.9356, -19.695, 13.8553, -20.2515, 13.7432, -20.8008, 13.5998, -21.341, 13.4254, -21.8704, 13.2206, -22.3874, 12.9861, -22.8903, 12.7227, -23.3773, 12.4311, -23.8471, 12.1124, -24.298, 11.7676, -24.7286, 11.3977, -25.1376, 11.0039, -25.5235, 10.5876, -25.8852, 10.1501, -26.2215, 9.6928, -26.5313, 9.2171, -26.8135, 8.7246, -27.0674, 8.2168, -27.2921, 7.6955, -27.4868, 7.1623, -27.651, 6.6189, -27.784, 6.067, -27.8856, 5.5085, -27.9552, 4.9451, -27.9928, 4.3787, -27.9982, 3.811, -27.9714, 3.244, -27.9124, 2.6794, -27.8215, 2.119, -27.6989, 1.5648, -27.5451, 1.0183, -27.3606, 0.4815, -27.1458, -0.044, -26.9016, -0.5565, -26.6287, -1.0542, -26.328, -1.5357, -26.0005, -1.9994, -25.6472, -2.4437, -25.2692, -2.8672, -24.8678, -3.2686, -24.4443, -3.6466)
+
+[node name="Entrance" type="Marker3D" parent="." unique_id=2087030358]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 0.1, 16.85)
+
+[node name="Exit" type="Marker3D" parent="." unique_id=1731528782]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 0.1, 19.75)
+
+[node name="Backdrop" type="MeshInstance3D" parent="." unique_id=2042289146]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.96, 0)
+cast_shadow = 0
+mesh = SubResource("Plane_base")
+
+[node name="Daylight" type="WorldEnvironment" parent="." unique_id=2075184212]
+environment = SubResource("Environment_store")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1271530518]
+transform = Transform3D(0.6371511, 0.65675277, -0.40337852, 0, 0.523366, 0.852108, 0.7707389, -0.54292154, 0.33346322, 0, 0, 0)
+light_color = Color(1, 0.939, 0.81, 1)
+light_energy = 0.144
+light_specular = 0.26
+shadow_enabled = true
+shadow_bias = 0.035
+shadow_normal_bias = 0.7
+shadow_opacity = 0.62
+directional_shadow_mode = 0
+directional_shadow_max_distance = 108.0
+
+[node name="Fill" type="DirectionalLight3D" parent="." unique_id=1889740317]
+transform = Transform3D(0.41759452, -0.4826536, 0.76984435, 0, 0.8472551, 0.5311862, -0.9086335, -0.22182046, 0.3538091, 0, 0, 0)
+light_color = Color(0.86, 0.94, 1, 1)
+light_energy = 0.07
+light_specular = 0.14
+
+[node name="MarketCamera" type="Camera3D" parent="." unique_id=855490831]
+transform = Transform3D(0.9624626, -0.20027892, 0.18317786, 0, 0.674901, 0.73790824, -0.2714144, -0.7102091, 0.649567, 11.723386, 48.70612, 41.57229)
+projection = 1
+current = true
+size = 45.0
+near = 1.0
+far = 140.0
+script = ExtResource("2_camera")
+
+[editable path="Store"]
