@@ -24,7 +24,7 @@ Open [godot/project.godot](godot/project.godot) in Godot 4.7.2 and run the main 
 
 Serve the export locally with `python -m http.server 4690 --bind 127.0.0.1 --directory web` and open [localhost](http://127.0.0.1:4690/).
 
-The 11i deployment tracks the **web/** directory on **main**. After an editor export, run `node package-web.mjs` with Node.js 22 or later. The PowerShell script runs this step automatically. The 12 MB hosted directory contains the game data and loader. The larger Godot engine lives in **runtime/** and is loaded from jsDelivr or GitHub with an integrity check. Keep previous engine files available for older releases.
+The 11i deployment tracks the **web/** directory on **main**. After an editor export, run `node package-web.mjs` with Node.js 22 or later. The PowerShell script runs this step automatically. The 11i GitHub importer skips `.pck` files and limits the directory to 12 MB. The loader fetches the compressed engine and game data from **runtime/** via jsDelivr or GitHub, checking both hashes before use. Keep the files for releases you want to support.
 
 Commit the generated files in `web/` and `runtime/` along with the Godot sources, then push to `main`. Keep private credentials out of the repository. The game only uses a browser publishable key.
 

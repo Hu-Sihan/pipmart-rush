@@ -142,27 +142,28 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		async function loadEngine() {
-			if (file !== 'index.wasm') return fetch(file)
+		async function loadAsset() {
+			const asset = {"index.wasm":{"path":"runtime/godot-9ed85643181ce4cb0434.bin","integrity":"sha256-nthWQxgc5MsENNj2nBaR3xyPIGhSV4qU02DQEHjZcDE="},"index.pck":{"path":"runtime/pack-5259ad7582daa31ba2d3.bin","integrity":"sha256-UlmtdYLaoxui02rD4i1GnHF06NH4+urplchX4TnR+04="}}[file]
+			if (!asset) return fetch(file)
 			if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
 				const local = await fetch(file)
 				if (local.ok) return local
 			}
 			const mirrors = [
-				'https://cdn.jsdelivr.net/gh/Hu-Sihan/pipmart-rush@main/runtime/godot-9ed85643181ce4cb0434.bin',
-				'https://raw.githubusercontent.com/Hu-Sihan/pipmart-rush/main/runtime/godot-9ed85643181ce4cb0434.bin'
+				'https://cdn.jsdelivr.net/gh/Hu-Sihan/pipmart-rush@main/',
+				'https://raw.githubusercontent.com/Hu-Sihan/pipmart-rush/main/'
 			]
 			for (const url of mirrors) {
 				try {
-					const res = await fetch(url, {integrity: 'sha256-nthWQxgc5MsENNj2nBaR3xyPIGhSV4qU02DQEHjZcDE=', credentials: 'omit'})
+					const res = await fetch(url + asset.path, {integrity: asset.integrity, credentials: 'omit'})
 					if (res.ok) return new Response(res.body.pipeThrough(new DecompressionStream('gzip')), {
-						headers: {'Content-Type': 'application/wasm'}
+						headers: {'Content-Type': file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'}
 					})
 				} catch (_) {}
 			}
-			throw new Error('Could not download the Godot engine. Please reload.')
+			throw new Error('Could not download ' + file + '. Please reload.')
 		}
-		return loadEngine().then(function (response) {
+		return loadAsset().then(function (response) {
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}

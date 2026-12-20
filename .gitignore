@@ -6,3 +6,4 @@ godot/addons/
 node_modules/
 .DS_Store
 /web/index.wasm
+/web/index.pck
