@@ -8,7 +8,7 @@
 
 ## 本地导出
 
-在本目录运行以下 PowerShell 命令。脚本使用标准版 Godot 和对应的 Web 导出模板，只写入本机的 `../web`。如果换电脑或清理过 `.godot`，可用 `-GodotPath` 指定标准版 Godot 的控制台程序。
+在本目录运行以下 PowerShell 命令。脚本使用标准版 Godot、对应的 Web 导出模板和 Node.js 22 或更新版本，将网页和压缩包分别写入本机的 `../web` 和 `../runtime`。如果换电脑或清理过 `.godot`，可用 `-GodotPath` 指定标准版 Godot 的控制台程序。
 
 ```powershell
 .\export_web.ps1
@@ -16,6 +16,8 @@ python -m http.server 4690 --bind 127.0.0.1 --directory ../web
 ```
 
 预览服务已经运行时，只需执行第一行，再刷新 [本机试玩页](http://127.0.0.1:4690/?lang=zh)。也可以在标准版编辑器里选择 Web 预设，导出到 `../web/index.html`。浏览器需要支持 WebGL 2。
+
+在编辑器中导出后，需从本目录运行 `node ../package-web.mjs`。使用上面的 PowerShell 脚本会自动完成这一步。将源码、`web/index.html` 和新增的 `runtime/` 压缩包一起提交并推送到 `main`，11i 会自动部署。保留需要继续支持的旧版压缩包。
 
 ## 联机与练习
 
