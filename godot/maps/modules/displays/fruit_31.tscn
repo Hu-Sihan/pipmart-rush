@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/modules/shelf_stock.gd" id="1_stock"]
+[ext_resource type="PackedScene" path="res://maps/modules/displays/low/fruit_31.glb" id="2_model"]
+
+[sub_resource type="BoxShape3D" id="Body"]
+resource_local_to_scene = true
+size = Vector3(1.5, 0.7105, 0.5)
+
+[sub_resource type="BoxShape3D" id="Aisle"]
+resource_local_to_scene = true
+size = Vector3(1.5, 1.28, 0.5)
+
+[node name="fruit_31" type="Node3D"]
+script = ExtResource("1_stock")
+model = "fruit_31"
+length = 3
+front = [{"item":8,"width":1,"capacity":9,"initial":9,"total":-1,"delay":3,"interval":1,"batch":1},{"item":7,"width":1,"capacity":6,"initial":6,"total":-1,"delay":3,"interval":1,"batch":1},{"item":9,"width":1,"capacity":9,"initial":9,"total":-1,"delay":3,"interval":1,"batch":1}]
+
+[node name="Visual" parent="." instance=ExtResource("2_model")]
+
+[node name="Collision" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 1
+
+[node name="HitBox37" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0, 0.35525, 0)
+shape = SubResource("Body")
+
+[node name="Front" type="Area3D" parent="."]
+position = Vector3(0, 0.64, 0.5)
+collision_layer = 0
+collision_mask = 1
+
+[node name="Shape" type="CollisionShape3D" parent="Front"]
+shape = SubResource("Aisle")

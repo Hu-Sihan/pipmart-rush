@@ -4,15 +4,14 @@ const Session = preload("res://session.gd")
 const View = preload("res://race_view.gd")
 const HUD = preload("res://shopping_ui.gd")
 const Sound = preload("res://market_audio.gd")
-const Native = preload("res://iuiu_native.gd")
 const ARROWS := ["→","↘","↓","↙","←","↖","↑","↗"]
 const BOTS := HUD.Picker.NAMES
 const LOCAL_WEB := "http://127.0.0.1:4690/"
 const PREFERENCES := "user://shopper.cfg"
-var session := Session.new()
-var ui := HUD.new()
-var world := View.new()
-var native: Native
+var session: Session
+var ui: HUD
+var world: View
+var native
 var bridge
 var _background
 var zh := true
@@ -23,16 +22,92 @@ var _seq := 0
 var _receipt := ""
 var _phase := ""
 var _count := 0
+@export_range(30.0,60.0,1.0) var game_fov := 42.0
 var _zoom := 16.0
 var _focus := Vector3.ZERO
-var sound := Sound.new()
+var sound: Sound
 var _last_state := ""
 var _audio := AudioStreamPlayer.new()
 var _notes := {}
-@onready var cam: Camera3D = $Market/MarketCamera
+var cam: Camera3D
+
+const Competition = Session.Competition
+const COURSES := ["","res://maps/麦香便利店.tscn","res://maps/双环速购.tscn"]
+var _classic
+var _course_view
+var _choose := false
+var _podium
+var _podium_rows := []
+var _give := 0
+var _use := 0
+var _throw := 0
+
+
+func _switch_course(index: int) -> void:
+	if index<0 or index>=COURSES.size() or not _classic:return
+	if index==session.course:return
+	var next_view
+	if index!=Competition.MARKET:
+		var packed := load(COURSES[index]) as PackedScene
+		if not packed:
+			ui.notify(_t("Map unavailable","地图无法加载"),false)
+			return
+		var store := packed.instantiate()
+		store.set_meta("competition",true)
+		store.hide()
+		add_child(store)
+		next_view = store.get_node("PlayView")
+		if not next_view.session or not next_view.session.race.has_method("market_state"):
+			store.queue_free()
+			cam.make_current()
+			ui.notify(_t("Check this store layout","地图数据不完整，请检查"),false)
+			return
+	if is_instance_valid(_course_view):
+		_course_view.get_parent().queue_free()
+	_course_view = next_view
+	session.course = index
+	if _course_view:
+		session.race = _course_view.session.race
+		_course_view.session = session
+		_course_view.ui = ui
+		_course_view.sound = sound
+		_course_view.zh = zh
+		_course_view._audio = _audio
+	else:
+		session.race = _classic
+	cam.make_current()
+	session._reset(1,false)
+
+
+func _on_course() -> bool:
+	return _course_view!=null and session.phase in ["countdown","playing","results"]
+
+
+func _scoreboard() -> void:
+	if session.course>=0:
+		_send("top",{"board":Competition.BOARDS[session.course]})
+	else:
+		ui.leaders([])
+
+
+func _clear_stage() -> void:
+	if is_instance_valid(_podium):
+		_podium.queue_free()
+		_podium = null
+		_podium_rows.clear()
+
 
 
 func _ready() -> void:
+	_classic = load("res://classic_round.gd").new()
+	session = Session.new(_classic)
+	session.published = true
+	session.course = Competition.MARKET
+	_choose = true
+	ui = load("res://maps/market_ui.gd").new()
+	world = load("res://classic_view.gd").new()
+	sound = Sound.new()
+	cam = $Market/MarketCamera
 	cam.set_process(false)
 	cam.set_process_unhandled_input(false)
 	add_child(world)
@@ -56,7 +131,7 @@ func _ready() -> void:
 			zh = str(opts.lang).begins_with("zh")
 			invite = opts.code
 	else:
-		native = Native.new()
+		native = load("res://iuiu_native.gd").new()
 		add_child(native)
 		native.setup(JSON.parse_string(config))
 		native.message.connect(_receive)
@@ -69,8 +144,11 @@ func _ready() -> void:
 	add_child(ui)
 	ui.command.connect(_command)
 	ui.setup(zh)
+	if not ui._buttons.has("throw"):ui._button("throw",ui._hud,Color("ffce64"))
 	_camera({},true,0.0)
-	if invite: session.command("join", invite)
+	if invite:
+		_choose = false
+		session.command("join",invite)
 	_present()
 
 
@@ -96,12 +174,27 @@ func _receive(packet: Dictionary) -> void:
 		"paste":
 			ui.paste_invite(packet.text)
 		"top":
-			ui.leaders(Session.best_times(packet.entries))
-			if packet.get("failed",false): ui.notify(_t("Leaderboard unavailable","排行榜暂不可用"),false)
+			if session.course<0 or packet.get("board")!=Competition.BOARDS[session.course]:return
+			var failed: bool = packet.get("failed",false)
+			ui.leaders(Competition.local(session.course) if failed else Competition.rows(session.course,packet.entries))
+			if failed:ui.notify(_t("Offline · Local results","暂时离线，显示本机成绩"),false)
 		"posted":
-			ui.notify(_t("Finish time saved","通关用时已上传") if packet.ok else _t("Time not uploaded","通关用时未上传"),packet.ok)
+			if session.course>=0 and packet.get("board")==Competition.BOARDS[session.course] and not packet.ok:
+				ui.notify(_t("Saved locally","本机已保存，未上传"),false)
 		_:
+			if packet.get("type")=="frame" and session.online and not session.host and packet.get("sender")==session.owner and packet.get("g") is Dictionary:
+				var index = packet.g.get("map_id")
+				if Session._int_range(index,0,2) and session.race.g.countdown==null:
+					_switch_course(int(index))
 			session.receive(packet)
+			if packet.get("type")=="frame" and session.phase=="playing" and not session.host and session.me>=0:
+				# 用房间码重入时，本机按键序号从房主已确认的值继续。
+				var p: Dictionary = session.race.g.p[session.me]
+				_e = maxi(_e,p.lastE)
+				_d = maxi(_d,p.lastD)
+				_f = maxi(_f,p.lastF)
+				_use = maxi(_use,p.get("pressed_use",0))
+				_throw = maxi(_throw,p.get("pressed_throw",0))
 
 
 func _error() -> void:
@@ -117,6 +210,20 @@ func _copied(ok: bool, code: bool) -> void:
 
 func _command(action: String, value = null) -> void:
 	match action:
+		"course":
+			if session.phase!="menu" or not value is int:return
+			_choose = value<0
+			if not _choose:_switch_course(value)
+			_present()
+			ui._layout()
+		"practice","create","solo","duo":
+			if _choose:return
+			session.command(action,value)
+		"give":
+			if session.phase=="playing" and session.race.can_concede(session.race.g.p[session.me]):
+				_give = session.race.g.n
+		"throw":
+			if session.phase=="playing" and not ui.opened:_throw += 1
 		"skin":
 			if session.phase!="menu" or value==session.skin: return
 			session.command("skin",value)
@@ -136,6 +243,9 @@ func _command(action: String, value = null) -> void:
 		"find":
 			if session.phase=="playing" and not ui.opened:
 				var p: Dictionary = session.race.g.p[session.me]
+				if p.get("tool",-1)>=0:
+					_use += 1
+					return
 				if p.phase=="shop" and not p.stun and not session.race.find_cooldown(p) and session.race.target(p).has("item"):
 					_f += 1
 					_tone(740)
@@ -149,7 +259,7 @@ func _command(action: String, value = null) -> void:
 			else:
 				DisplayServer.clipboard_set(value)
 				_copied(DisplayServer.clipboard_get()==value,action=="copy_code")
-		"top": _send("top",{})
+		"top": _scoreboard()
 		_: session.command(action,value)
 
 
@@ -159,6 +269,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_E: _command("action")
 			KEY_F: _command("find")
+			KEY_R: _command("throw")
 			KEY_SPACE, KEY_SHIFT: _command("dash")
 			KEY_HOME: _zoom = 16
 	if event is InputEventMouseButton and event.pressed:
@@ -183,15 +294,26 @@ func _physics_process(_delta: float) -> void:
 	if bridge: _poll()
 	var direction := Vector2.ZERO
 	if session.phase == "playing" and not ui.opened:
-		direction = ui.stick + Input.get_vector("ui_left","ui_right","ui_up","ui_down")
+		direction = ui.stick
+		if not session.local_pair:
+			direction += Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 		direction.x += int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
 		direction.y += int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))
 		direction = direction.limit_length()
-	session.advance({"x":direction.x,"z":direction.y,"d":_d,"e":_e,"f":_f})
+	session.advance({"x":direction.x,"z":direction.y,"d":_d,"e":_e,"f":_f,"use":_use,"throw":_throw,"give":_give})
+
+
+func _frame_camera(target: Vector3, intro: bool) -> void:
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL if intro else Camera3D.PROJECTION_PERSPECTIVE
+	cam.fov = game_fov
+	# Keep the same vertical span at the focus as zoom and tilt change.
+	var distance := 64.0 if intro else cam.size/(2.0*tan(deg_to_rad(game_fov)*0.5))
+	cam.position = target + cam.basis.z*distance
 
 
 func _camera(p: Dictionary, intro: bool, dt: float) -> void:
 	if session.phase in ["menu","connecting"]:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.pan_home(dt)
 		_focus = cam.position - cam.basis.z*64 - Vector3.UP
 		return
@@ -216,16 +338,50 @@ func _camera(p: Dictionary, intro: bool, dt: float) -> void:
 	_focus = _focus.lerp(center,gain)
 	cam.size = lerpf(cam.size,height,gain)
 	cam.rotation = Vector3(lerp_angle(cam.rotation.x,-.98,gain),lerp_angle(cam.rotation.y,yaw,gain),0)
-	cam.position = _focus + Vector3.UP + cam.basis.z*64
+	_frame_camera(_focus + Vector3.UP,intro)
 
 
 func _process(dt: float) -> void:
+	if _classic and _course_view:
+		var on_course := _on_course()
+		if _course_view.get_parent().visible!=on_course:
+			_course_view.get_parent().visible = on_course
+			$Market.visible = not on_course
+			world.visible = not on_course
+			world.occlusion.hide()
+			_course_view.world.occlusion.hide()
+			if on_course:
+				_course_view.cam.make_current()
+				_course_view._phase = ""
+			else:
+				_course_view._clear_stage()
+				cam.make_current()
+		if on_course:
+			if session.phase=="countdown":
+				_e = 0
+				_d = 0
+				_f = 0
+				_use = 0
+				_throw = 0
+				_give = 0
+			_course_view._zoom = _zoom
+			_course_view._process(dt)
+			return
+	if session.phase=="results":
+		world.occlusion.hide()
+		_present()
+		return
+	_clear_stage()
 	var intro := not session.phase in ["playing","countdown"]
 	var g := session.view(Engine.get_physics_interpolation_fraction())
 	var i := session.me
 	var guide := session.race.guide(g.p[i]) if session.phase=="playing" else {}
-	world.draw(g,i,dt,session.race,intro,guide)
+	if _classic and _course_view:
+		world.draw(_classic.g,0,dt,_classic,true,{})
+	else:
+		world.draw(g,i,dt,session.race,intro,guide)
 	_camera(g.p[i] if i>=0 else {},intro,dt)
+	world.occlusion.sync(cam,not intro)
 	_present()
 	if session.phase == "playing": ui.nameplates(g,cam)
 
@@ -287,18 +443,44 @@ func _label(p: Dictionary) -> String:
 	return BOTS[p.skin]+" · AI"
 
 
+func _show_podium(scores: Array) -> void:
+	var rows := []
+	for s in scores:
+		var place := rows.size()+1 if s.complete else 0
+		var caption := _t("Racing","进行中")
+		if s.conceded:caption = _t("Forfeit","已投降")
+		elif s.offline:caption = _t("Offline","已掉线")
+		elif s.complete:
+			if session.race.marathon:
+				caption = _t("%d pts","%d 分")%s.score
+			else:
+				var ms := roundi(s.finished*1000)
+				caption = "%02d:%02d.%02d"%[ms/60000,ms/1000%60,ms%1000/10]
+		elif session.race.over():caption = _t("DNF","未完赛")
+		rows.append({"name":s.name,"skin":s.skin,"rank":place,"result":caption})
+	if is_instance_valid(_podium) and rows==_podium_rows:return
+	_clear_stage()
+	_podium_rows = rows
+	_podium = load("res://maps/modules/podium.tscn").instantiate()
+	add_child(_podium)
+	_podium.setup(rows)
+
+
 func _present() -> void:
 	var phase := session.phase
 	var g := session.race.g
 	var p: Dictionary = g.p[maxi(0,session.me)]
 	var countdown := ceili(float(g.countdown)/60.0) if phase == "countdown" else 0
-	var remaining := ceili(Session.Race.DURATION-g.t)
-	sound.soundtrack(phase,remaining)
+	var remaining := maxi(0,ceili(session.race.time_limit-g.t))
+	sound.soundtrack(phase,remaining if session.race.time_limit>0.0 else 999)
 	if phase != _phase:
 		if phase in ["menu","lobby","countdown"]:
 			_e = 0
 			_d = 0
 			_f = 0
+			_give = 0
+			_use = 0
+			_throw = 0
 			_seq = 0
 			_receipt = ""
 			_last_state = ""
@@ -316,11 +498,14 @@ func _present() -> void:
 	for q in g.p:
 		if session.race.participating(q):
 			scores.append({"name":_label(q),"score":q.score,"seat":q.i,"self":q.id==session.my_id,
-				"offline":q.offline,"finished":q.finished_at,"complete":q.phase=="done" and q.left.max()==0})
+				"skin":q.skin,"offline":q.offline,"conceded":q.get("conceded",false),"finished":q.finished_at,
+				"complete":Competition.complete(session.race,q)})
 	scores.sort_custom(func(a,b):
-		if a.score!=b.score: return a.score>b.score
-		if a.finished!=b.finished: return a.finished<b.finished
+		if a.complete!=b.complete:return a.complete
+		if a.complete and not session.race.marathon and a.finished!=b.finished:return a.finished<b.finished
+		if (a.complete or phase!="results") and a.score!=b.score:return a.score>b.score
 		return a.seat<b.seat)
+	if phase=="results":_show_podium(scores)
 	var ended := session.race.over()
 	var data := {"phase":phase,"skin":session.skin,"code":session.code,"host":session.host,"bots":g.bots,"members":session.members,
 		"countdown":countdown,"time":remaining,"scores":scores,"items":p.items,"goals":p.goals,"left":p.left,"bag":p.bag,
@@ -333,7 +518,41 @@ func _present() -> void:
 		if p.phase=="exit" and _last_state!="exit": sound.effect("checkout")
 		_last_state = p.phase
 		_prompt(p,data)
+	data.course = session.course
+	data.map_select = _choose and phase=="menu"
+	data.map_title = (Competition.NAMES if zh else Competition.EN)[session.course] if session.course>=0 else ""
+	data.can_give = phase=="playing" and session.race.can_concede(p)
+	data.elapsed = floori(g.t)
+	data.limit = session.race.time_limit
+	data.lists = p.get("lists",0)
+	_customize(data)
 	ui.refresh(data)
+
+
+const Samples = preload("res://maps/sample_items.gd")
+
+
+func _market_data(data: Dictionary, p: Dictionary) -> void:
+	data.extra = p.extra
+	data.bonus = p.bonus_points
+	data.capacity = 5 if p.basket else Session.Race.CAPACITY
+	data.tool = p.tool
+	data.ammo = p.ammo
+	if p.tool>=0:
+		data.tool_icon = Samples.icon(p.tool)
+		data.tool_name = Samples.NAMES[p.tool]
+		data.tool_help = Samples.HINTS[p.tool]
+	var now: float = session.race.g.t
+	data.effect = ""
+	if p.sweet>now:data.effect = _t("Shield %.1f","防撞 %.1f")%(p.sweet-now)
+	elif maxf(p.cheese,p.sprint)>now:data.effect = _t("Boost %.1f","加速 %.1f")%(maxf(p.cheese,p.sprint)-now)
+	elif p.chill>now:data.effect = _t("Slow %.1f","减速 %.1f")%(p.chill-now)
+	elif p.focus_item>=0:data.effect = _t("Find ","寻找 ")+ui.product(p.focus_item)
+
+
+func _customize(data: Dictionary) -> void:
+	var p: Dictionary = session.race.g.p[maxi(0,session.me)]
+	if p.has("tool"):_market_data(data,p)
 
 
 func _prompt(p: Dictionary, data: Dictionary) -> void:
@@ -351,13 +570,24 @@ func _prompt(p: Dictionary, data: Dictionary) -> void:
 			dest = session.race.target(p)
 		data.can_find = dest.has("item")
 	match near.kind:
+		"basket":
+			data.prompt = _t("Take basket","取购物篮")
+			data.guide = _t("5 slots · Shift boosts","容量 5  ·  Shift 加速")
+			return
+		"sample":
+			data.prompt = _t("Take ","拿")+Samples.NAMES[near.station.item]
+			data.guide = Samples.HINTS[near.station.item]
+			return
+		"drop":
+			data.prompt = _t("Grab ","捡")+ui.product(near.item)
+			return
 		"take": data.prompt = _t("Take cart","取车")
 		"recover":
-			data.prompt = _t("Pick up cart","捡车")
+			data.prompt = _t("Pick up basket","捡回购物篮") if p.get("basket",false) else _t("Pick up cart","捡车")
 			return
 		"pick":
 			data.prompt = _t("Grab ","拿取 ")+ui.product(near.item)
-			data.stock = session.race.remaining(Session.Race.shelves[near.slot])
+			data.stock = session.race.stock(near.slot)
 		"empty": data.stock = 0
 		"scan": data.prompt = _t("Checkout","结账")
 	if p.phase == "locked":
@@ -367,7 +597,7 @@ func _prompt(p: Dictionary, data: Dictionary) -> void:
 		data.guide = _t("Checkout %d","%d 号收银台") % (p.register+1)+"   %d / %d" % [p.total-p.bag.size(),p.total]
 	elif p.phase == "exit":
 		dest = session.race.target(p)
-		data.guide = _t("Walk to OUT","结账完成 · 走到 OUT 离店")
+		data.guide = _t("Walk to OUT","结账完成 · 走到 OUT 离店") if session.race.fixed_store else _t("Walk to the exit","结账完成 · 从出口离店")
 	elif p.phase == "loose":
 		dest = near
 		data.guide = _t("Return to your cart","车已脱手 · 走近捡车")
@@ -377,8 +607,11 @@ func _prompt(p: Dictionary, data: Dictionary) -> void:
 		data.guide = _t("Take a cart to enter","取车后进入超市")
 	elif p.phase=="wait":
 		dest = session.race.target(p)
-		data.guide = _t("Walk to the cart","走到取车标记处")
+		data.guide = _t("Walk to the cart","走到取车标记处" if session.race.fixed_store else "走近车把取车")
 	elif near.kind=="empty":
+		if near.get("sold_out",false):
+			data.guide = _t("Sold out","已售罄")
+			return
 		data.guide = _t("Restock in %ds","%d 秒后补货") % ceili(maxf(0,session.race.g.restock[near.slot]-session.race.g.t))
 		return
 	elif dest.has("empty"):

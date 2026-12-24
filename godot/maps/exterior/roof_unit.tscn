@@ -1,0 +1,159 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Rim"]
+albedo_color = Color(0.3,0.45,0.48,1)
+
+[sub_resource type="StandardMaterial3D" id="Case"]
+albedo_color = Color(0.88,0.91,0.87,1)
+
+[sub_resource type="StandardMaterial3D" id="Grill"]
+albedo_color = Color(0.11,0.22,0.28,1)
+
+[sub_resource type="StandardMaterial3D" id="Blade"]
+albedo_color = Color(0.43,0.59,0.63,1)
+
+[sub_resource type="StandardMaterial3D" id="Gold"]
+albedo_color = Color(1,0.63,0.17,1)
+
+[sub_resource type="BoxMesh" id="Rail"]
+material = SubResource("Grill")
+size = Vector3(0.126,0.12,1.16)
+
+[sub_resource type="BoxMesh" id="Base"]
+material = SubResource("Rim")
+size = Vector3(2.12,0.15,1.02)
+
+[sub_resource type="BoxMesh" id="Cabinet"]
+material = SubResource("Case")
+size = Vector3(2.04,0.44,0.96)
+
+[sub_resource type="BoxMesh" id="Fins"]
+material = SubResource("Grill")
+size = Vector3(1.8,0.04,0.025)
+
+[sub_resource type="BoxMesh" id="Slat"]
+material = SubResource("Blade")
+size = Vector3(0.066,0.024,0.65)
+
+[sub_resource type="BoxMesh" id="Warning"]
+material = SubResource("Gold")
+size = Vector3(0.28,0.066,0.04)
+
+[sub_resource type="CylinderMesh" id="Ring"]
+material = SubResource("Rim")
+top_radius = 0.408
+bottom_radius = 0.408
+height = 0.06
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="Vent"]
+material = SubResource("Grill")
+top_radius = 0.35
+bottom_radius = 0.35
+height = 0.05
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="Hub"]
+material = SubResource("Case")
+top_radius = 0.106
+bottom_radius = 0.106
+height = 0.048
+radial_segments = 24
+
+[node name="RoofUnit" type="Node3D"]
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.39,0)
+mesh = SubResource("Cabinet")
+
+[node name="Sill" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.177,0)
+mesh = SubResource("Base")
+
+[node name="Tab" type="MeshInstance3D" parent="."]
+position = Vector3(0.7,0.534,0.485)
+mesh = SubResource("Warning")
+
+[node name="Louvre0" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.286,0.48)
+mesh = SubResource("Fins")
+
+[node name="Louvre1" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.365,0.48)
+mesh = SubResource("Fins")
+
+[node name="Louvre2" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.444,0.48)
+mesh = SubResource("Fins")
+
+[node name="LeftRunner" type="MeshInstance3D" parent="."]
+position = Vector3(-0.77,0.06,0)
+mesh = SubResource("Rail")
+
+[node name="LeftCowl" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.62,0)
+mesh = SubResource("Ring")
+
+[node name="LeftFan" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.648,0)
+mesh = SubResource("Vent")
+
+[node name="LeftBlade0" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.684,0)
+rotation = Vector3(0,0.240,0)
+mesh = SubResource("Slat")
+
+[node name="LeftBlade1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.684,0)
+rotation = Vector3(0,1.025,0)
+mesh = SubResource("Slat")
+
+[node name="LeftBlade2" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.684,0)
+rotation = Vector3(0,1.811,0)
+mesh = SubResource("Slat")
+
+[node name="LeftBlade3" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.684,0)
+rotation = Vector3(0,2.596,0)
+mesh = SubResource("Slat")
+
+[node name="LeftSpindle" type="MeshInstance3D" parent="."]
+position = Vector3(-0.498,0.7,0)
+mesh = SubResource("Hub")
+
+[node name="RightRunner" type="MeshInstance3D" parent="."]
+position = Vector3(0.77,0.06,0)
+mesh = SubResource("Rail")
+
+[node name="RightCowl" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.62,0)
+mesh = SubResource("Ring")
+
+[node name="RightFan" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.648,0)
+mesh = SubResource("Vent")
+
+[node name="RightBlade0" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.684,0)
+rotation = Vector3(0,0.240,0)
+mesh = SubResource("Slat")
+
+[node name="RightBlade1" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.684,0)
+rotation = Vector3(0,1.025,0)
+mesh = SubResource("Slat")
+
+[node name="RightBlade2" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.684,0)
+rotation = Vector3(0,1.811,0)
+mesh = SubResource("Slat")
+
+[node name="RightBlade3" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.684,0)
+rotation = Vector3(0,2.596,0)
+mesh = SubResource("Slat")
+
+[node name="RightSpindle" type="MeshInstance3D" parent="."]
+position = Vector3(0.498,0.7,0)
+mesh = SubResource("Hub")

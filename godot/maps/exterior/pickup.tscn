@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://maps/exterior/low/pickup.glb" id="1_art"]
+[ext_resource type="Shader" path="res://pipmart.gdshader" id="2_paint"]
+[ext_resource type="Script" path="res://maps/exterior/motor.gd" id="3_car"]
+[ext_resource type="PackedScene" path="res://maps/exterior/parcel.tscn" id="4_bag"]
+[sub_resource type="BoxShape3D" id="Car"]
+size = Vector3(1.26,1.1,2.94)
+[sub_resource type="ShaderMaterial" id="Enamel"]
+shader = ExtResource("2_paint")
+
+[node name="Vehicle" type="Node3D"]
+script = ExtResource("3_car")
+tail_angle = -1.57
+tyre_radius = 0.249
+parcel_level = 0.71
+[node name="Visual" parent="." instance=ExtResource("1_art")]
+scale = Vector3(0.68,0.68,0.68)
+
+[node name="PMBody" parent="Visual" index="0"]
+material_override = SubResource("Enamel")
+
+[node name="PMDriver" parent="Visual" index="1"]
+material_override = SubResource("Enamel")
+
+[node name="PMTrunk" parent="Visual" index="2"]
+material_override = SubResource("Enamel")
+
+[node name="PMWheel1" parent="Visual" index="3"]
+material_override = SubResource("Enamel")
+
+[node name="PMWheel2" parent="Visual" index="4"]
+material_override = SubResource("Enamel")
+
+[node name="PMWheel3" parent="Visual" index="5"]
+material_override = SubResource("Enamel")
+
+[node name="PMWheel4" parent="Visual" index="6"]
+material_override = SubResource("Enamel")
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Car")
+position = Vector3(0,0.55,0)
+[node name="Boot" type="Marker3D" parent="."]
+position = Vector3(0,0,-1.963)
+[node name="Seat" type="Marker3D" parent="."]
+position = Vector3(-1.095,0,0.155)
+[node name="Parcels" type="Node3D" parent="."]
+[node name="Bag1" parent="Parcels" instance=ExtResource("4_bag")]
+visible = false
+position = Vector3(-0.23,0.61,-1.275)
+[node name="Bag2" parent="Parcels" instance=ExtResource("4_bag")]
+visible = false
+position = Vector3(0,0.61,-1.275)
+[node name="Bag3" parent="Parcels" instance=ExtResource("4_bag")]
+visible = false
+position = Vector3(0.23,0.61,-1.275)
+[node name="Bag4" parent="Parcels" instance=ExtResource("4_bag")]
+visible = false
+position = Vector3(-0.23,0.61,-1.1019999999999999)
+[node name="Bag5" parent="Parcels" instance=ExtResource("4_bag")]
+visible = false
+position = Vector3(0,0.61,-1.1019999999999999)
+[node name="Bag6" parent="Parcels" instance=ExtResource("4_bag")]
+visible = false
+position = Vector3(0.23,0.61,-1.1019999999999999)
+
+[editable path="Visual"]

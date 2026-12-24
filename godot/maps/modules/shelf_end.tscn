@@ -1,0 +1,156 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Enamel"]
+albedo_color = Color(1.0000, 0.9373, 0.8078, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Sea"]
+albedo_color = Color(0.0745, 0.4667, 0.4549, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Ink"]
+albedo_color = Color(0.0353, 0.2863, 0.3176, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Sun"]
+albedo_color = Color(1.0000, 0.7098, 0.1529, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Tomato"]
+albedo_color = Color(0.9569, 0.2941, 0.1882, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Mint"]
+albedo_color = Color(0.2510, 0.7294, 0.5373, 1)
+roughness = 0.58
+
+[sub_resource type="BoxMesh" id="Side"]
+material = SubResource("Sea")
+size = Vector3(0.027, 0.96, 0.484)
+
+[sub_resource type="BoxMesh" id="Inset"]
+material = SubResource("Enamel")
+size = Vector3(0.006, 0.803, 0.386)
+
+[sub_resource type="BoxMesh" id="Foot"]
+material = SubResource("Ink")
+size = Vector3(0.037, 0.091, 0.474)
+
+[sub_resource type="BoxMesh" id="ToeLine"]
+material = SubResource("Sun")
+size = Vector3(0.038, 0.014, 0.478)
+
+[sub_resource type="BoxMesh" id="Crown"]
+material = SubResource("Sea")
+size = Vector3(0.027, 0.037, 0.41)
+
+[sub_resource type="CylinderMesh" id="Radius"]
+material = SubResource("Sea")
+top_radius = 0.037
+bottom_radius = 0.037
+height = 0.027
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="Edge"]
+material = SubResource("Sun")
+size = Vector3(0.013, 0.032, 0.386)
+
+[sub_resource type="BoxMesh" id="LowerEdge"]
+material = SubResource("Tomato")
+size = Vector3(0.013, 0.042, 0.386)
+
+[sub_resource type="SphereMesh" id="Citrus"]
+material = SubResource("Tomato")
+radius = 0.5
+height = 1.0
+radial_segments = 24
+rings = 12
+
+[sub_resource type="SphereMesh" id="Leaf"]
+material = SubResource("Mint")
+radius = 0.5
+height = 1.0
+radial_segments = 24
+rings = 12
+
+[sub_resource type="SphereMesh" id="SmallLeaf"]
+material = SubResource("Sea")
+radius = 0.5
+height = 1.0
+radial_segments = 24
+rings = 12
+
+[sub_resource type="BoxMesh" id="Slot0"]
+material = SubResource("Sea")
+size = Vector3(0.006, 0.012, 0.175)
+
+[node name="ShelfEnd" type="Node3D"]
+
+[node name="Side" type="MeshInstance3D" parent="."]
+position = Vector3(-0.026, 0.555, 0)
+mesh = SubResource("Side")
+
+[node name="Inset" type="MeshInstance3D" parent="."]
+position = Vector3(-0.01, 0.559, 0)
+mesh = SubResource("Inset")
+
+[node name="Foot" type="MeshInstance3D" parent="."]
+position = Vector3(-0.021, 0.0455, 0)
+mesh = SubResource("Foot")
+
+[node name="ToeLine" type="MeshInstance3D" parent="."]
+position = Vector3(-0.02, 0.097, 0)
+mesh = SubResource("ToeLine")
+
+[node name="Crown" type="MeshInstance3D" parent="."]
+position = Vector3(-0.026, 1.0535, 0)
+mesh = SubResource("Crown")
+
+[node name="Round1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.026, 1.035, 0.205)
+rotation = Vector3(0, 0, 1.5707963)
+mesh = SubResource("Radius")
+
+[node name="Round2" type="MeshInstance3D" parent="."]
+position = Vector3(-0.026, 1.035, -0.205)
+rotation = Vector3(0, 0, 1.5707963)
+mesh = SubResource("Radius")
+
+[node name="Edge" type="MeshInstance3D" parent="."]
+position = Vector3(-0.009, 0.94, 0)
+mesh = SubResource("Edge")
+
+[node name="LowerEdge" type="MeshInstance3D" parent="."]
+position = Vector3(-0.009, 0.176, 0)
+mesh = SubResource("LowerEdge")
+
+[node name="Citrus" type="MeshInstance3D" parent="."]
+position = Vector3(-0.006, 0.601, 0)
+rotation = Vector3(0, 0, 0)
+scale = Vector3(0.01, 0.213, 0.221)
+mesh = SubResource("Citrus")
+
+[node name="Leaf" type="MeshInstance3D" parent="."]
+position = Vector3(-0.006, 0.739, -0.038)
+rotation = Vector3(-0.9, 0, 0)
+scale = Vector3(0.01, 0.112, 0.051)
+mesh = SubResource("Leaf")
+
+[node name="SmallLeaf" type="MeshInstance3D" parent="."]
+position = Vector3(-0.006, 0.726, 0.032)
+rotation = Vector3(0.94, 0, 0)
+scale = Vector3(0.01, 0.073, 0.037)
+mesh = SubResource("SmallLeaf")
+
+[node name="Slot0" type="MeshInstance3D" parent="."]
+position = Vector3(-0.005, 0.274, 0)
+mesh = SubResource("Slot0")
+
+[node name="Slot1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.005, 0.309, 0)
+mesh = SubResource("Slot0")
+
+[node name="Slot2" type="MeshInstance3D" parent="."]
+position = Vector3(-0.005, 0.344, 0)
+mesh = SubResource("Slot0")

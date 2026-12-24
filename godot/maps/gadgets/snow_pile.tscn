@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/gadgets/gadget.gd" id="1"]
+[ext_resource type="PackedScene" path="res://maps/gadgets/low/snow_pile.glb" id="2"]
+[ext_resource type="Shader" path="res://pipmart.gdshader" id="3"]
+
+
+[sub_resource type="ShaderMaterial" id="Paint"]
+shader = ExtResource("3")
+
+[sub_resource type="BoxShape3D" id="Bounds"]
+size = Vector3(0.89, 0.68, 0.74)
+
+[node name="SnowPile" type="Node3D"]
+script = ExtResource("1")
+kind = "snow_pile"
+
+[node name="Visual" parent="." instance=ExtResource("2")]
+
+[node name="PMFrame" parent="Visual" index="0"]
+material_override = SubResource("Paint")
+
+[node name="Trigger" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Bounds" type="CollisionShape3D" parent="Trigger"]
+position = Vector3(0, 0.34, 0)
+shape = SubResource("Bounds")
+
+[editable path="Visual"]

@@ -30,6 +30,14 @@ const NEIGHBORS := [1, -1, W, -W, W + 1, W - 1, 1 - W, -1 - W]
 
 # Only g travels over the network. Fixed store geometry and routing are shared across rounds.
 var g: Dictionary
+var fixed_store: bool
+var time_limit := DURATION
+var marathon := false
+var body_radius := BODY
+var wheel_radius := WHEEL
+var pivot := AXLE
+var handle := REACH
+var speed_factor := 1.0
 static var _bins := {}
 static var shelves: Array[Fixture] = []
 static var supply := PackedInt32Array()
@@ -76,7 +84,9 @@ class Fixture:
 		return Vector3(normal.x*c + normal.y*s, normal.y*c - normal.x*s, distance)
 
 
-func _init() -> void:
+func _init(fixed := true) -> void:
+	fixed_store = fixed
+	if not fixed: return
 	if _bins.is_empty():
 		supply.resize(PRODUCT_COUNT)
 		for row in MAP.COLLIDERS:
@@ -101,9 +111,10 @@ func _init() -> void:
 
 func reset(n: int, bots: bool) -> void:
 	g = { "n": n, "bots": bots, "t": 0.0, "p": [], "events": [], "seq": 0, "column": 0, "taken": [], "restock": [] }
-	for shelf in shelves:
-		g.taken.append([])
-		g.restock.append(0.0)
+	if fixed_store:
+		for shelf in shelves:
+			g.taken.append([])
+			g.restock.append(0.0)
 	for i in 4:
 		g.p.append(_racer(i))
 
@@ -126,20 +137,24 @@ func deal() -> void:
 	zones.erase(MAP.zone_of(hot))
 	zones.shuffle()
 	for p in g.p:
-		p.items = [hot]
-		p.goals = [demand]
-		for j in LIST_SIZE-1:
-			var zone: int = zones[(2*p.i+j)%zones.size()]
-			var choices: Array = MAP.BY_ZONE[zone].filter(func(id):return id not in contested)
-			p.items.append(choices.pick_random())
-			p.goals.append(2)
-		var extra := TOTAL-demand-2*(LIST_SIZE-1)
-		while extra>0:
-			var index := randi_range(1,LIST_SIZE-1)
-			if p.goals[index]<4:
-				p.goals[index] += 1
-				extra -= 1
-		_refill(p)
+		_new_list(p,hot,demand,zones)
+
+
+func _new_list(p: Dictionary, hot: int, demand: int, zones: Array) -> void:
+	p.items = [hot]
+	p.goals = [demand]
+	for j in LIST_SIZE-1:
+		var zone: int = zones[(2*p.i+j)%zones.size()]
+		var choices: Array = MAP.BY_ZONE[zone].filter(func(id):return id not in contested)
+		p.items.append(choices.pick_random())
+		p.goals.append(2)
+	var extra := TOTAL-demand-2*(LIST_SIZE-1)
+	while extra>0:
+		var index := randi_range(1,LIST_SIZE-1)
+		if p.goals[index]<4:
+			p.goals[index] += 1
+			extra -= 1
+	_refill(p)
 
 
 func _refill(p: Dictionary) -> void:
@@ -186,7 +201,7 @@ func active(p: Dictionary) -> bool:
 
 
 func over() -> bool:
-	if g.t>=DURATION: return true
+	if time_limit>0.0 and g.t>=time_limit: return true
 	if g.t<=0: return false
 	if g.bots and g.p.any(func(p):return p.offline):
 		return not g.p.any(func(p):return active(p) and not _cpu(p))
@@ -205,7 +220,7 @@ func seat(ids: Array) -> void:
 		if p.phase=="done" or _cpu(p): continue
 		if g.get("countdown") != null:
 			# Keep a disconnected shopper's list and cart, but release their register.
-			if p.offline and p.id in humans and p.phase in ["locked","scan"] and busy(p.register):
+			if fixed_store and p.offline and p.id in humans and p.phase in ["locked","scan"] and busy(p.register):
 				p.register = _open_lane(p.cx)
 				p.x = _lane_x(p.register)
 				p.z = CHECKOUT_Z-REACH
@@ -241,14 +256,18 @@ func _constrain(at: Vector2, radius: float) -> Vector2:
 
 func _axle(p: Dictionary) -> Vector2:
 	if p.phase == "loose":
-		return Vector2.from_angle(-p.cart_yaw)*AXLE
-	return Vector2(p.cx-p.x,p.cz-p.z).normalized()*AXLE
+		return Vector2.from_angle(-p.cart_yaw)*pivot
+	return Vector2(p.cx-p.x,p.cz-p.z).normalized()*pivot
 
 
 func _cart_limit(at: Vector2, axle: Vector2) -> Vector2:
 	# The cart is 1.33 m long and 0.80 m wide, including its handle.
-	at = _constrain(at+axle,WHEEL)-axle
-	return _constrain(at-axle,WHEEL)+axle
+	return limit_cart(at,axle,_constrain,wheel_radius)
+
+
+static func limit_cart(at: Vector2, axle: Vector2, constrain: Callable, radius: float) -> Vector2:
+	at = constrain.call(at+axle,radius)-axle
+	return constrain.call(at-axle,radius)+axle
 
 
 func _cart_edge(p: Dictionary, at: Vector2) -> Vector2:
@@ -261,7 +280,7 @@ func _roll(p: Dictionary, dt: float) -> void:
 	var velocity := Vector2(p.cvx,p.cvz)
 	var next := Vector2(p.cx,p.cz)+velocity*dt
 	var cart := _cart_limit(next,_axle(p))
-	velocity = velocity.move_toward(Vector2.ZERO,16.0*dt) if next.is_equal_approx(cart) else Vector2.ZERO
+	velocity = velocity.move_toward(Vector2.ZERO,16.0*speed_factor*dt) if next.is_equal_approx(cart) else Vector2.ZERO
 	p.cx = cart.x
 	p.cz = cart.y
 	p.cvx = velocity.x
@@ -279,13 +298,13 @@ func _shift(p: Dictionary, wheels: bool, offset: Vector2) -> void:
 		return
 	var body := Vector2(p.x,p.z)
 	var next := body+offset
-	if p.phase=="wait":
+	if fixed_store and p.phase=="wait":
 		next = next.clamp(Vector2(-14.08,13.3),Vector2(-11.92,17.6))
 	else:
-		next = _constrain(next,BODY)
+		next = _constrain(next,body_radius)
 		if p.phase=="shop":
 			next = body + (_cart_limit(cart+(next-body),_axle(p))-cart)
-			next = _constrain(next,BODY)
+			next = _constrain(next,body_radius)
 	if p.phase!="loose":
 		p.cx += next.x-body.x
 		p.cz += next.y-body.y
@@ -296,7 +315,7 @@ func _shift(p: Dictionary, wheels: bool, offset: Vector2) -> void:
 func _contact(p: Dictionary, q: Dictionary, pc: bool, qc: bool, local: int) -> bool:
 	var a := Vector2(p.cx,p.cz) if pc else Vector2(p.x,p.z)
 	var b := Vector2(q.cx,q.cz) if qc else Vector2(q.x,q.z)
-	if a.distance_squared_to(b)>4.0*(AXLE+WHEEL)*(AXLE+WHEEL): return false
+	if a.distance_squared_to(b)>4.0*(pivot+wheel_radius)*(pivot+wheel_radius): return false
 	if pc and qc:
 		var u := _axle(p)
 		var v := _axle(q)
@@ -307,7 +326,7 @@ func _contact(p: Dictionary, q: Dictionary, pc: bool, qc: bool, local: int) -> b
 		a = _cart_edge(p,b)
 	elif qc:
 		b = _cart_edge(q,a)
-	var gap := (WHEEL if pc else BODY)+(WHEEL if qc else BODY)
+	var gap := (wheel_radius if pc else body_radius)+(wheel_radius if qc else body_radius)
 	var d := a.distance_to(b)
 	if d >= gap-0.0005: return false
 	var move_p := _movable(p,pc,local)
@@ -315,7 +334,7 @@ func _contact(p: Dictionary, q: Dictionary, pc: bool, qc: bool, local: int) -> b
 	if not move_p and not move_q: return false
 	var normal := (a-b)/d if d>0.0001 else Vector2.RIGHT
 	# Never resolve a deep overlap by jumping across a thin railing.
-	var offset := normal*minf(0.29,(gap-d)*(0.5 if move_p and move_q else 1.0))
+	var offset := normal*minf(0.29*speed_factor,(gap-d)*(0.5 if move_p and move_q else 1.0))
 	if move_p: _shift(p,pc,offset)
 	if move_q: _shift(q,qc,-offset)
 	return true
@@ -349,6 +368,10 @@ func separate(local := -1) -> void:
 		if not changed: break
 
 
+func stock(slot: int) -> int:
+	return remaining(shelves[slot])
+
+
 func remaining(shelf: Fixture) -> int:
 	return shelf.capacity - g.taken[shelf.slot].size()
 
@@ -360,7 +383,7 @@ func _next_delivery(shelf: Fixture, first: bool) -> float:
 	return g.t + (4.0 if first else 1.2)
 
 
-func _restock() -> void:
+func _restock(_dt := 0.0) -> void:
 	for slot in g.restock.size():
 		if not g.restock[slot] or g.t<g.restock[slot]: continue
 		var unit: int = g.taken[slot].pop_front()
@@ -419,7 +442,7 @@ func nearby(p: Dictionary) -> Dictionary:
 	if p.stun:
 		return {"kind":"stun"}
 	if p.phase == "loose":
-		var close: bool = not p.cvx and not p.cvz and body.distance_to(_cart_edge(p,body)) <= RECOVER_DISTANCE
+		var close: bool = not p.cvx and not p.cvz and body.distance_to(_cart_edge(p,body)) <= RECOVER_DISTANCE*speed_factor
 		return {"kind":"recover" if close else "loose", "x":p.cx, "z":p.cz}
 	if p.phase == "wait":
 		return {"kind":"take" if body.distance_to(RACK) < 0.96 else "rack", "x":RACK.x, "z":RACK.y}
@@ -499,18 +522,18 @@ func move(p: Dictionary, input: Dictionary, dt: float) -> void:
 			return
 	if p.phase in ["wait","exit","loose"]:
 		var next: Vector2
-		if p.phase == "wait":
+		if fixed_store and p.phase == "wait":
 			next = (body + direction * (3.0 if _cpu(p) else 5.0) * dt).clamp(Vector2(-14.08, 13.3), Vector2(-11.92, 17.6))
 		else:
-			next = _constrain(body + direction * 5.8 * dt, BODY)
-			next.y = minf(next.y, OUT.y)
+			next = _constrain(body + direction * 5.8 * speed_factor * dt, body_radius)
+			if fixed_store: next.y = minf(next.y, OUT.y)
 		p.vx = (next.x-body.x)/dt
 		p.vz = (next.y-body.y)/dt
 		p.x = next.x
 		p.z = next.y
 		if p.phase != "loose":
 			p.cx = next.x
-			p.cz = next.y - REACH if p.phase == "wait" else next.y
+			p.cz = next.y - handle if p.phase == "wait" else next.y
 		return
 	if p.phase != "shop":
 		return
@@ -523,35 +546,44 @@ func move(p: Dictionary, input: Dictionary, dt: float) -> void:
 			p.dash_hit = false
 			p.cd = 2.2
 			if direction.length_squared() < 0.01:
-				direction = (cart-body)/REACH
-			p.vx = direction.x*14
-			p.vz = direction.y*14
+				direction = (cart-body)/handle
+			p.vx = direction.x*14*speed_factor
+			p.vz = direction.y*14*speed_factor
 	if not p.dash:
-		var speed: float = 2.8+0.14*p.i if _cpu(p) else 6.0
+		var speed: float = (2.8+0.14*p.i if _cpu(p) else 6.0)*speed_factor
 		var gain := minf(1.0, dt*22)
 		p.vx = lerpf(p.vx, direction.x*speed, gain)
 		p.vz = lerpf(p.vz, direction.y*speed, gain)
-	# Separate body and wheel contacts, joined by a pivot with limited steering.
-	var angle := (cart-body).angle()
-	if direction.length_squared() >= 0.01:
-		angle = rotate_toward(angle, direction.angle(), 8*dt)
-	var midpoint := (body+cart)*0.5 + Vector2(p.vx,p.vz)*dt
-	var forward := Vector2.from_angle(angle)
-	var reach := forward * (REACH*0.5)
-	body = _constrain(midpoint-reach, BODY)
-	cart = _cart_limit(midpoint+reach,forward*AXLE)
-	for i in 3:
-		var delta := cart - body
-		var distance := delta.length()
-		if distance == 0.0 or absf(distance-REACH) < 0.001:
-			break
-		var correction := delta * ((distance-REACH)*0.5/distance)
-		body = _constrain(body+correction,BODY)
-		cart = _cart_limit(cart-correction,delta.normalized()*AXLE)
+	var pair := push_cart(body,cart,direction,Vector2(p.vx,p.vz)*dt,dt,_constrain,handle,pivot,body_radius,wheel_radius)
+	body = pair[0]
+	cart = pair[1]
 	p.x = snappedf(body.x, 0.001)
 	p.z = snappedf(body.y, 0.001)
 	p.cx = snappedf(cart.x, 0.001)
 	p.cz = snappedf(cart.y, 0.001)
+
+
+static func push_cart(body: Vector2, cart: Vector2, direction: Vector2, travel: Vector2, dt: float,
+		constrain: Callable, reach_length := REACH, axle_length := AXLE,
+		body_radius := BODY, wheel_radius := WHEEL) -> PackedVector2Array:
+	# Separate body and wheel contacts, joined by a pivot with limited steering.
+	var angle := (cart-body).angle()
+	if direction.length_squared() >= 0.01:
+		angle = rotate_toward(angle, direction.angle(), 8*dt)
+	var midpoint := (body+cart)*0.5 + travel
+	var forward := Vector2.from_angle(angle)
+	var reach := forward * (reach_length*0.5)
+	body = constrain.call(midpoint-reach, body_radius)
+	cart = limit_cart(midpoint+reach,forward*axle_length,constrain,wheel_radius)
+	for i in 3:
+		var delta := cart - body
+		var distance := delta.length()
+		if distance == 0.0 or absf(distance-reach_length) < 0.001:
+			break
+		var correction := delta * ((distance-reach_length)*0.5/distance)
+		body = constrain.call(body+correction,body_radius)
+		cart = limit_cart(cart-correction,delta.normalized()*axle_length,constrain,wheel_radius)
+	return PackedVector2Array([body,cart])
 
 
 func _point(cell: int) -> Vector2:
@@ -634,7 +666,7 @@ func _bot(p: Dictionary) -> Dictionary:
 	for b in shelves:
 		if _needed(p,b.item) and remaining(b):
 			goals.append(b.slot)
-	var checkout: bool = not p.bag.is_empty() and (p.bag.size() >= CAPACITY or g.t > 82 or goals.is_empty())
+	var checkout: bool = not p.bag.is_empty() and (p.bag.size() >= CAPACITY or (time_limit>0 and g.t > time_limit-8) or goals.is_empty())
 	if checkout:
 		# Split up across registers and wait if a human is already there.
 		var lane: int = _open_lane(p.cx) if busy(p.i) else p.i
@@ -700,7 +732,7 @@ func _collide(p: Dictionary) -> void:
 			strike = hits[0]
 			contact = hits[1]
 		var along := (contact-body).dot(link)/maxf(link.length_squared(),0.0001)
-		if strike.distance_to(contact) > WHEEL + (WHEEL if along >= 0.65 else BODY):
+		if strike.distance_to(contact) > wheel_radius + (wheel_radius if along >= 0.65 else body_radius):
 			continue
 		var detach := along >= 0.30
 		var fall := along < 0.65
@@ -711,8 +743,8 @@ func _collide(p: Dictionary) -> void:
 			var kick := direction
 			if kick.dot(facing) < -0.35:
 				kick = facing.orthogonal() * (1.0 if kick.dot(facing.orthogonal())>=0 else -1.0)
-			q.cvx = kick.x*KICK_SPEED
-			q.cvz = kick.y*KICK_SPEED
+			q.cvx = kick.x*KICK_SPEED*speed_factor
+			q.cvz = kick.y*KICK_SPEED*speed_factor
 			q.phase = "loose"
 			q.find_item = -1
 			q.timer = 0.55 if _cpu(q) else 0.0
@@ -773,7 +805,7 @@ func _interact(p: Dictionary) -> void:
 			var away := Vector2(p.x-p.cx,p.z-p.cz).normalized()
 			if away.is_zero_approx():
 				away = Vector2(-cos(p.cart_yaw),sin(p.cart_yaw))
-			var body := _constrain(Vector2(p.cx,p.cz)+away*REACH,BODY)
+			var body := _constrain(Vector2(p.cx,p.cz)+away*handle,body_radius)
 			p.x = body.x
 			p.z = body.y
 			p.phase = "shop"
@@ -853,6 +885,37 @@ func _scan(p: Dictionary, dt: float) -> void:
 		p.vx = 0.0
 		p.vz = 0.0
 		return
+	_scan_unit(p,SCAN_INTERVAL)
+
+
+func _list_done(p: Dictionary) -> void:
+	if not marathon:
+		_finish(p)
+		return
+	var hot: int = contested.pick_random()
+	var zones := range(MAP.BY_ZONE.size())
+	zones.erase(MAP.zone_of(hot))
+	zones.shuffle()
+	var count := maxi(1,g.p.filter(participating).size())
+	_new_list(p,hot,clampi(floori(float(supply[hot])/count)+2,5,7),zones)
+	p.lists = p.get("lists",0)+1
+	p.find_item = -1
+	p.timer = SCAN_INTERVAL
+	for source in p.sources: _return_unit(source)
+	p.bag.clear()
+	p.sources.clear()
+
+
+func _at_exit(p: Dictionary) -> bool:
+	return p.z >= OUT.y and absf(p.x-OUT.x) <= 1.1
+
+
+func _list_bonus(p: Dictionary) -> void:
+	p.score += 500
+	_event(p, "complete", 500)
+
+
+func _scan_unit(p: Dictionary, interval: float) -> void:
 	var item: int = p.bag.pop_front()
 	var source: Array = p.sources.pop_front()
 	if p.left[item] > 0:
@@ -860,31 +923,44 @@ func _scan(p: Dictionary, dt: float) -> void:
 		p.score += 100
 		_event(p, "scan", item)
 		if p.left.max() == 0:
-			p.score += 500
-			_event(p, "complete", 500)
-			_finish(p)
+			_list_bonus(p)
+			_list_done(p)
 			return
 	else:
 		_return_unit(source)
 		_event(p, "return", item)
-	p.timer = SCAN_INTERVAL
+	p.timer = interval
+
+
+func can_concede(p: Dictionary) -> bool:
+	return not marathon and active(p) and g.p.filter(func(q):return q.phase=="done" and q.finished_at>0 and not q.get("conceded",false)).size()==3
+
+
+func concede(p: Dictionary) -> void:
+	if not can_concede(p): return
+	p.conceded = true
+	_finish(p)
+	p.finished_at = 0.0
+
+
+func _advance_clock(dt: float) -> float:
+	dt = minf(dt,1.0/30.0)
+	if time_limit>0.0:
+		dt = minf(dt,time_limit-g.t)
+	g.t += dt
+	if time_limit>0.0 and g.t>time_limit-1e-8:
+		g.t = time_limit
+	return dt
 
 
 func step(inputs: Dictionary, dt: float) -> void:
 	if over() or not is_finite(dt) or dt <= 0:
 		return
-	dt = minf(minf(dt,1.0/30.0),DURATION-g.t)
-	g.t += dt
-	if g.t > DURATION-1e-8:
-		g.t = DURATION
-	_restock()
+	dt = _advance_clock(dt)
+	_restock(dt)
 	while g.events and g.events[0].t < g.t-1.0:
 		g.events.pop_front()
-	var finished := 0
 	for p in g.p:
-		if p.phase=="done":
-			finished += 1
-			continue
 		if not active(p):
 			continue
 		p.timer = maxf(0.0,p.timer-dt)
@@ -909,13 +985,15 @@ func step(inputs: Dictionary, dt: float) -> void:
 			continue
 		if p.phase == "scan":
 			_scan(p,dt)
-			if p.phase=="done": finished += 1
 			p.lastE = maxi(p.lastE,action)
 			continue
 		move(p,input,dt)
 		if p.phase == "exit":
 			p.lastE = maxi(p.lastE,action)
-			if p.z >= OUT.y and absf(p.x-OUT.x) <= 1.1:
+			if _at_exit(p):
+				if p.left.max()==0:
+					_finish(p)
+					continue
 				_start(p)
 				if _cpu(p):
 					p.timer = 0.75
@@ -934,8 +1012,4 @@ func step(inputs: Dictionary, dt: float) -> void:
 			p.lastE = action
 			if not p.timer:
 				_interact(p)
-	# Resolve all scans in this tick before settling the fourth racer.
-	if finished==3:
-		for p in g.p:
-			if active(p): _finish(p)
 	separate()

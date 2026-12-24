@@ -9,6 +9,7 @@ const MODELS := [
 ]
 const SCALES := [2.54, 2.65, 2.37, 2.56]
 const COLORS := [Color("ed5442"), Color("37a4fc"), Color("ffb32b"), Color("985ce4")]
+const FOOT_RADIUS := 0.59
 const INK := Color("143f47")
 const GOLD := Color("ffcf42")
 
@@ -56,6 +57,9 @@ func dress(index: int) -> void:
 	_anim.play(&"idle")
 	_anim.advance(0.0)
 	_make_bag()
+	# 第 20 层绘制角色及随身物品，车和脚圈不参与。
+	for part: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		part.set_layer_mask_value(20,true)
 
 
 func setup(index: int) -> void:
@@ -64,7 +68,7 @@ func setup(index: int) -> void:
 	stars.hide()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.49
-	ring.outer_radius = 0.59
+	ring.outer_radius = FOOT_RADIUS
 	ring.rings = 28
 	ring.ring_segments = 6
 	mark(self, ring, COLORS[index], Vector3.UP * 0.073)
@@ -73,7 +77,13 @@ func setup(index: int) -> void:
 		var arrow := PrismMesh.new()
 		arrow.size = Vector3(0.55, 0.42, 0.075) if border else Vector3(0.39, 0.29, 0.10)
 		var tip := mark(pointer, arrow, INK if border else GOLD, Vector3.ZERO)
+		# 保持头顶箭头覆盖角色，不让头发穿过箭头。
+		tip.set_layer_mask_value(20,true)
 		tip.rotation = Vector3(-0.83, 0.275, PI)
+
+
+func head_position() -> Vector3:
+	return _rig.to_global(_rig.get_bone_global_pose(_head).origin)
 
 
 func move(direction: Vector3, speed: float, pushing: bool, carrying: bool, delta: float, stun: float) -> void:
@@ -87,8 +97,7 @@ func move(direction: Vector3, speed: float, pushing: bool, carrying: bool, delta
 		if _anim.current_animation != &"die": _anim.play(&"die")
 		# The exact end of this one-shot clip clears the active animation.
 		_anim.seek(minf(down,0.9999)*_anim.current_animation_length,true)
-		var head := to_local(_rig.to_global(_rig.get_bone_global_pose(_head).origin))
-		stars.position = head + Vector3.UP*1.02
+		stars.position = to_local(head_position()) + Vector3.UP*1.02
 		stars.rotation.y = Time.get_ticks_msec()*0.006
 		stars.scale = Vector3.ONE*maxf(0.01,smoothstep(0.0,0.2,stun))
 		return

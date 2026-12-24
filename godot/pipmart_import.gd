@@ -49,6 +49,49 @@ func _split_counter(fixture: Node3D, fish: bool) -> void:
 				stock.add_child(item)
 
 
+# 商品成排重复绘制。在导入时合并亚像素倒角，保留接缝两侧的法线与包装色。
+func _stock_mesh(source: ArrayMesh) -> ArrayMesh:
+	var data := source.surface_get_arrays(0)
+	var verts: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	var box := source.get_aabb()
+	if indices.size()<450 or not box.has_volume():return source
+	var step := box.size/9.0
+	var grid := {}
+	for v in verts:
+		var key := Vector3i(((v-box.position)/step).round())
+		var center: Vector3 = box.position+Vector3(key)*step
+		if not grid.has(key) or v.distance_squared_to(center)<center.distance_squared_to(grid[key]):
+			grid[key] = v
+	for i in verts.size():
+		verts[i] = grid[Vector3i(((verts[i]-box.position)/step).round())]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var kept := 0
+	for i in range(0,indices.size(),3):
+		var a := verts[indices[i]]
+		var b := verts[indices[i+1]]
+		var c := verts[indices[i+2]]
+		if (b-a).cross(c-a).length_squared()<1e-14:continue
+		for j in range(i,i+3):
+			var idx := indices[j]
+			surface.set_color(colors[idx])
+			surface.set_normal(normals[idx])
+			surface.add_vertex(verts[idx])
+		kept += 3
+	if kept<36 or kept>indices.size()*0.9:return source
+	surface.index()
+	# 保留远处的自动 LOD，避免整排远景仍使用近景的顶点数。
+	var lod := ImporterMesh.new()
+	lod.add_surface(Mesh.PRIMITIVE_TRIANGLES,surface.commit_to_arrays(),[],{},source.surface_get_material(0))
+	lod.generate_lods(60.0,25.0,[])
+	var mesh := lod.get_mesh()
+	mesh.custom_aabb = box
+	return mesh
+
+
 func _post_import(scene: Node) -> Object:
 	var arrows := scene.find_child("C11_地面导向",true,false)
 	if arrows: arrows.free()
@@ -60,11 +103,13 @@ func _post_import(scene: Node) -> Object:
 		model.mesh.surface_set_material(0, paint)
 
 	# Each Stock_ group in the GLB is one product on one fixture.
+	var goods := {}
 	for stock in scene.find_children("Stock_*", "Node3D", true, false):
 		var first := stock.get_child(0) as MeshInstance3D
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = first.mesh
+		if not goods.has(first.mesh):goods[first.mesh] = _stock_mesh(first.mesh)
+		batch.mesh = goods[first.mesh]
 		batch.instance_count = stock.get_child_count()
 		var poses: Array[Transform3D] = []
 		for i in batch.instance_count:
@@ -75,6 +120,7 @@ func _post_import(scene: Node) -> Object:
 		var display := MultiMeshInstance3D.new()
 		# Headless runs cannot read transforms back from the rendering server.
 		display.set_meta("poses",poses)
+		display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		display.multimesh = batch
 		display.name = stock.name
 		display.transform = stock.transform

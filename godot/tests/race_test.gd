@@ -357,16 +357,15 @@ func _test() -> bool:
 			race.g = JSON.parse_string(JSON.stringify(race.g))
 			assert(preload("res://session.gd")._valid(race.g))
 		_advance(1)
-	assert(race.over() and race.g.t<Race.DURATION)
+	assert(race.over() and race.g.t<=Race.DURATION)
 	var complete := 0
 	for bot in race.g.p:
-		print(bot.id," settled at ",snappedf(bot.finished_at,0.01),"s with ",bot.score)
-		assert(bot.phase=="done" and bot.bag.is_empty() and bot.sources.is_empty() and not race.active(bot))
-		if bot.left.max()==0:
-			complete+=1
-			assert(bot.score==Race.TOTAL*100+500)
+		if bot.phase=="done":
+			complete += 1
+			assert(bot.left.max()==0 and bot.score==Race.TOTAL*100+500)
+			assert(bot.finished_at>0 and bot.bag.is_empty() and bot.sources.is_empty())
 		else:
-			assert(bot.finished_at==race.g.t and bot.score<Race.TOTAL*100)
+			assert(race.g.t==Race.DURATION and bot.finished_at==0)
 	assert(complete>=3 and preload("res://session.gd")._valid(JSON.parse_string(JSON.stringify(race.g))))
 	var end := race.g.duplicate(true)
 	_advance(1)

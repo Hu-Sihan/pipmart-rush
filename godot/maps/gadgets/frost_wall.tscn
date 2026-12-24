@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/gadgets/gadget.gd" id="1"]
+[ext_resource type="PackedScene" path="res://maps/gadgets/low/frost_wall.glb" id="2"]
+[ext_resource type="Shader" path="res://pipmart.gdshader" id="3"]
+[ext_resource type="PackedScene" path="res://maps/gadgets/frost.tscn" id="4"]
+
+[sub_resource type="ShaderMaterial" id="Paint"]
+shader = ExtResource("3")
+
+
+[sub_resource type="BoxShape3D" id="Bounds"]
+size = Vector3(0.61, 0.68, 2.46)
+
+[node name="FrostWall" type="Node3D"]
+script = ExtResource("1")
+kind = "frost_wall"
+
+[node name="Visual" parent="." instance=ExtResource("2")]
+position = Vector3(0, -0.31827, 0)
+
+[node name="PMFrame" parent="Visual" index="0"]
+material_override = SubResource("Paint")
+
+[node name="PMGlow" parent="Visual" index="1"]
+material_override = SubResource("Paint")
+
+[node name="Trigger" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Bounds" type="CollisionShape3D" parent="Trigger"]
+position = Vector3(0, 0, 1.23)
+shape = SubResource("Bounds")
+
+[node name="Jet" parent="." instance=ExtResource("4")]
+position = Vector3(0, 0, 0.36)
+rotation = Vector3(1.5707963, 0, 0)
+
+[editable path="Visual"]

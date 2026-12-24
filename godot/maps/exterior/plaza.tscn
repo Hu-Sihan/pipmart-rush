@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://maps/exterior/asphalt.gdshader" id="1_paint"]
+[ext_resource type="Texture2D" path="res://maps/exterior/road_mark.svg" id="2_marks"]
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.79,0.735,0.63,1)
+[sub_resource type="ShaderMaterial" id="Asphalt"]
+shader = ExtResource("1_paint")
+shader_parameter/approach = ExtResource("2_marks")
+[sub_resource type="PlaneMesh" id="Sidewalk"]
+size = Vector2(1,1)
+material = SubResource("Stone")
+[sub_resource type="PlaneMesh" id="Street"]
+size = Vector2(1,1)
+material = SubResource("Asphalt")
+[node name="Exterior" type="Node3D"]
+[node name="Pavement" type="MeshInstance3D" parent="."]
+mesh = SubResource("Sidewalk")
+position = Vector3(0,-0.009,0)
+scale = Vector3(16,1,12)
+cast_shadow = 0
+[node name="Visual" type="MeshInstance3D" parent="."]
+mesh = SubResource("Street")
+position = Vector3(0,-0.015,0)
+scale = Vector3(64,1,64)
+cast_shadow = 0
+[node name="Bays" type="Node3D" parent="."]
+[node name="Corners" type="Node3D" parent="."]

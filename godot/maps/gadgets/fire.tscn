@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Light"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+
+[sub_resource type="SphereMesh" id="Puff"]
+material = SubResource("Light")
+radius = 0.116
+height = 0.32
+radial_segments = 8
+rings = 4
+
+[sub_resource type="Gradient" id="Heat"]
+offsets = PackedFloat32Array(0, 0.32, 0.69, 1)
+colors = PackedColorArray(1,1,0.73,1, 1,0.86,0.18,1, 1,0.32,0.035,1, 0.94,0.08,0.024,1)
+
+[sub_resource type="Curve" id="Taper"]
+_data = [Vector2(0, 0.4), 0.0, 0.0, 0, 0, Vector2(0.32, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.01), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="BoxMesh" id="Spark"]
+material = SubResource("Light")
+size = Vector3(0.032, 0.092, 0.032)
+
+[node name="Fire" type="CPUParticles3D"]
+cast_shadow = 0
+emitting = false
+amount = 78
+lifetime = 0.29
+local_coords = true
+mesh = SubResource("Puff")
+particle_flag_align_y = true
+emission_shape = 1
+emission_sphere_radius = 0.084
+direction = Vector3(0, 1, 0)
+spread = 5.2
+gravity = Vector3(0, 0, 0)
+initial_velocity_min = 3.2
+initial_velocity_max = 4.2
+scale_amount_min = 0.64
+scale_amount_max = 1.32
+scale_amount_curve = SubResource("Taper")
+color_ramp = SubResource("Heat")
+
+[node name="Sparks" type="CPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 30
+lifetime = 0.29
+mesh = SubResource("Spark")
+local_coords = true
+particle_flag_align_y = true
+emission_shape = 1
+emission_sphere_radius = 0.14
+direction = Vector3(0, 1, 0)
+spread = 10.0
+gravity = Vector3(0, 0, 0)
+initial_velocity_min = 3.4
+initial_velocity_max = 4.6
+scale_amount_min = 0.52
+scale_amount_max = 1.2
+scale_amount_curve = SubResource("Taper")
+color = Color(1,0.71,0.05,1)

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://maps/exterior/low/block.glb" id="1_art"]
+[ext_resource type="Shader" path="res://pipmart.gdshader" id="2_paint"]
+
+[sub_resource type="ShaderMaterial" id="Enamel"]
+shader = ExtResource("2_paint")
+[node name="Street" type="Node3D"]
+
+[node name="Visual" parent="." instance=ExtResource("1_art")]
+
+
+[node name="PMEastLamp" parent="Visual" index="0"]
+material_override = SubResource("Enamel")
+
+[node name="PMEastRow" parent="Visual" index="1"]
+position = Vector3(0.04,0,0)
+material_override = SubResource("Enamel")
+
+[node name="PMWestLamp" parent="Visual" index="2"]
+material_override = SubResource("Enamel")
+
+[node name="PMWestRow" parent="Visual" index="3"]
+position = Vector3(-0.04,0,0)
+material_override = SubResource("Enamel")
+
+[node name="Signals" type="Node3D" parent="."]
+[editable path="Visual"]

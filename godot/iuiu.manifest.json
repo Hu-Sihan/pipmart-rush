@@ -2,9 +2,9 @@
   "$schema": "https://11i.xyz/schemas/iuiu-manifest.v1.json",
   "name": "PipMart Rush",
   "shortName": "PipMart Rush",
-  "tagline": "Four shoppers. Ten slots. Ninety seconds of supermarket chaos.",
-  "description": "Race to scan 18 groceries with a cart that holds 10. Beat your friends to the hot item, dash into rivals and send their carts flying. Shelves refill as you play. Finish your list for 500 bonus points. One link, up to four players, no account needed.",
-  "controls": "Move with WASD, arrow keys or drag. E to take or recover a cart, grab items or check out. F to find an item. Space or Shift to dash. Tab for your list. Touch controls included.",
+  "tagline": "Three stores. Three challenges. One frantic shopping trip.",
+  "description": "Finish a 90-second convenience store run, chain shopping lists in the four-minute supermarket, or race across a frozen arena. Each store has its own leaderboard. Play solo against AI or invite up to three friends.",
+  "controls": "Move with WASD, arrow keys or drag. E to interact and check out. Space or Shift to dash. Tab to see your list. F to use a power-up or find an item. R to throw a product. Touch controls included.",
   "genre": "arcade",
   "tags": [
     "iuiu-jam",

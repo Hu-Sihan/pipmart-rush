@@ -1,0 +1,53 @@
+[gd_scene format=3 uid="uid://ewie1h7ev7sd"]
+
+[ext_resource type="Script" uid="uid://b3uwwv2par36y" path="res://maps/market_controller.gd" id="1_tdsuc"]
+[ext_resource type="Script" uid="uid://0p0ssh4spjem" path="res://market_audio.gd" id="2_7qpuu"]
+[ext_resource type="Script" uid="uid://ca5ymkpdvjs6b" path="res://maps/market_ui.gd" id="3_7qpuu"]
+
+[sub_resource type="Environment" id="Day"]
+background_mode = 1
+background_color = Color(0.082, 0.137, 0.188, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.4
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.055, 0.132, 0.174, 0.94)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="PlayView" type="Node3D" unique_id=111868879]
+script = ExtResource("1_tdsuc")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=2120821359]
+transform = Transform3D(1, 0, 0, 0, 0.13216843, 0.99122727, 0, -0.99122727, 0.13216843, 0, 30, 4)
+environment = SubResource("Day")
+projection = 1
+current = true
+size = 16.0
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1587760157]
+transform = Transform3D(0.84805095, 0.4340804, -0.3039471, 0, 0.57357734, 0.8191514, 0.52991474, -0.6946821, 0.4864228, 0, 0, 0)
+light_energy = 0.16
+shadow_enabled = true
+
+[node name="Sound" type="Node" parent="." unique_id=1706605243]
+script = ExtResource("2_7qpuu")
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=933184348]
+script = ExtResource("3_7qpuu")
+
+[node name="Status" type="Label" parent="HUD" unique_id=1400971915]
+visible = false
+offset_left = 14.0
+offset_top = 12.0
+theme_override_colors/font_color = Color(0.81, 1, 0.94, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("Panel")
+text = "地图数据不完整，请在地图编辑器中重新检查并保存。"

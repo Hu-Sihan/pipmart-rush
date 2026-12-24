@@ -5,7 +5,8 @@ extends Node
 signal message(packet: Dictionary)
 signal _authenticated
 
-const BOARD := "/leaderboards/finish-time"
+const BOARDS := ["bakery-wins","market-points","ring-time"]
+var _board := ""
 var _config: Dictionary
 var _endpoint := ""
 var _token := ""
@@ -46,12 +47,14 @@ func send(action: String, data: Dictionary) -> void:
 		"input":
 			_write({"type":"player_state", "patch":data})
 		"run":
-			_start_run(int(data.n), _epoch)
+			if data.get("board") in BOARDS:
+				_start_run(int(data.n), data.board, _epoch)
 		"submit":
-			if int(data.n) == _round:
+			if data.get("board") == _board and int(data.n) == _round:
 				_submit(data, _epoch)
 		"top":
-			_top()
+			if data.get("board") in BOARDS:
+				_top(data.board)
 
 
 func _request(path: String, body: Variant = null) -> Dictionary:
@@ -134,6 +137,7 @@ func _leave() -> void:
 	_retry_at = 0
 	_retry_delay = 1000
 	_round = -1
+	_board = ""
 	_ticket = ""
 	_issuing = false
 	_pending_score = {}
@@ -234,17 +238,18 @@ func _accept(packet: Dictionary) -> void:
 		message.emit({"type":"status","status":"connected"})
 
 
-func _start_run(n: int, epoch: int) -> void:
-	if n == _round:
+func _start_run(n: int, board: String, epoch: int) -> void:
+	if n == _round and board == _board:
 		return
 	_round = n
+	_board = board
 	_ticket = ""
 	_issuing = true
 	_pending_score = {}
 	var result := {}
-	if await _guest() and epoch == _epoch and n == _round:
-		result = await _request(BOARD + "/runs", {})
-	if epoch != _epoch or n != _round:
+	if await _guest() and epoch == _epoch and n == _round and board == _board:
+		result = await _request("/leaderboards/" + board + "/runs", {})
+	if epoch != _epoch or n != _round or board != _board:
 		return
 	_ticket = result.get("token","")
 	_issuing = false
@@ -253,26 +258,51 @@ func _start_run(n: int, epoch: int) -> void:
 
 
 func _submit(data: Dictionary, epoch: int) -> void:
-	if data.score <= 0 or data.score > 90000 or data.score + data.elapsed_ms != 90001:
+	if not data.score is int or data.score < 0 or not data.elapsed_ms is int or data.elapsed_ms <= 0:
 		return
+	var board := _board
+	match board:
+		"bakery-wins":
+			if data.score != 1 or data.elapsed_ms > 90000: return
+		"market-points":
+			if data.elapsed_ms != 240000: return
+		"ring-time":
+			if data.score == 0 or data.score + data.elapsed_ms != 86400001: return
+		_: return
 	if _issuing:
 		_pending_score = data
 		return
 	if not _ticket:
-		message.emit({"type":"posted","ok":false})
+		message.emit({"type":"posted","board":board,"ok":false})
 		return
 	var n := _round
 	var payload := {"score":data.score, "runToken":_ticket,
 		"metadata":{"room":_code if _code else "solo","round":n,"elapsedMs":data.elapsed_ms}}
 	_ticket = ""
-	var result := await _request(BOARD + "/scores", payload)
-	if epoch == _epoch and n == _round:
-		message.emit({"type":"posted","ok":result.get("accepted",false) and not result.get("flagged",false)})
+	if board == "bakery-wins":
+		var scores := await _request("/leaderboards/" + board + "?scope=all&limit=100")
+		if not scores.get("entries") is Array:
+			message.emit({"type":"posted","board":board,"ok":false})
+			return
+		var best: Variant = scores.get("myEntry")
+		if best == null:
+			for entry in scores.entries:
+				if entry is Dictionary and entry.get("isCurrentPlayer")==true:
+					best = entry
+					break
+		if best != null:
+			if not best is Dictionary or not (best.get("score") is float or best.get("score") is int) or best.score<0 or int(best.score)!=best.score:
+				message.emit({"type":"posted","board":board,"ok":false})
+				return
+			payload.score += int(best.score)
+	var result := await _request("/leaderboards/" + board + "/scores", payload)
+	if epoch == _epoch and n == _round and board == _board:
+		message.emit({"type":"posted","board":board,"ok":result.get("accepted",false) and not result.get("flagged",false)})
 
 
-func _top() -> void:
+func _top(board: String) -> void:
 	var result := {}
 	if await _guest():
-		result = await _request(BOARD + "?scope=all&limit=100")
+		result = await _request("/leaderboards/" + board + "?scope=all&limit=100")
 	var ok := result.get("entries") is Array
-	message.emit({"type":"top", "entries":result.entries if ok else [], "failed":not ok})
+	message.emit({"type":"top", "board":board, "entries":result.entries if ok else [], "failed":not ok})

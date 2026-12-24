@@ -1,0 +1,28 @@
+[gd_scene format=3 uid="uid://cpsjm5trayw2m"]
+
+[ext_resource type="Shader" uid="uid://c7x2xvncxh26q" path="res://occlusion.gdshader" id="1_v2cxs"]
+[ext_resource type="Script" uid="uid://cytg7y6w05f3w" path="res://occlusion.gd" id="2_2vt4j"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_2vt4j"]
+shader = ExtResource("1_v2cxs")
+
+[node name="Occlusion" type="TextureRect" unique_id=305002994]
+texture_filter = 1
+material = SubResource("ShaderMaterial_2vt4j")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+script = ExtResource("2_2vt4j")
+
+[node name="Actors" type="SubViewport" parent="." unique_id=1856656130]
+transparent_bg = true
+gui_disable_input = true
+
+[node name="Camera" type="Camera3D" parent="Actors" unique_id=1206367328]
+cull_mask = 524288
+projection = 1
+current = true

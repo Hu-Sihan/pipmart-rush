@@ -4,32 +4,37 @@
 
 [![PipMart Rush](godot/listing/cover-rush.png)](https://11i.xyz/hu-sihan/pipmart-rush)
 
-Race through a supermarket with up to three friends. Each player has 90 seconds to buy 18 items with a cart that holds 10. One scarce item appears on everyone's list. The shelves refill, and a well-aimed dash can knock an opponent down or send their cart flying.
+Choose a store before you start a solo game or create a room. Race against AI or invite up to three friends with a room code or link. Each store has its own leaderboard.
 
-Create a room and share the invite link or room code. Guests can open the link or choose **Join room** and paste either one. No sign-up is required. If a player disconnects, their seat and cart are held until they return or the round ends. Solo practice works offline.
+| Store | Goal | Leaderboard |
+| --- | --- | --- |
+| Supermarket | Finish as many shopping lists as you can in four minutes. Each required item scanned earns 100 points and each completed list adds 500. | Highest final score |
+| Bakery | Collect the essentials, check out, load your car and drive away within 90 seconds. | Number of successful finishes |
+| Twin Loop | Ride the conveyors and cross the ice arena. Shop for the essentials and drive out as quickly as you can. | Fastest completed run |
 
-The **Fastest finishes** board ranks each player's fastest complete shopping list, timed from GO to the last required scan. Both solo and multiplayer finishes qualify when connected. A timeout or automatic fourth-place settlement does not qualify.
+In the Bakery and Twin Loop, take paid bags to your trunk. Once you have delivered all required items, interact at the driver’s door. Your car drives onto the road automatically and the camera follows until you cross the boundary. A timeout or forfeit earns no finish. If three players finish, the remaining player can keep going or forfeit.
 
 ## Controls
 
 | Action | Keyboard |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Take a cart, pick it up again, grab a product or confirm checkout | E |
-| Dash | Shift or Space |
-| Find an item | F |
+| Take or recover a cart or basket, pick up goods, check out, load bags or enter your car | E |
+| Dash or use the basket’s speed boost | Shift or Space |
+| Use a power-up or find a product when available | F |
+| Throw a product in the direction you face | R |
 | Check your list | Tab or Q |
 
-Touch players can drag to move and tap the action buttons. After checkout, walk through OUT for your next trip. Finish your list to earn 500 bonus points and leave the race. In a four-player race, the third finish ends the match. The remaining player keeps their points for items already scanned.
+On a touchscreen, drag to move and tap the action buttons. A cart holds ten items and a basket holds five. Visit a sampling table for a power-up. You can hold one at a time. Watch for dropped goods on the floor. Anyone can pick them up.
 
 ## Build and deploy
 
-Open [godot/project.godot](godot/project.godot) in Godot 4.7.2 and run the main scene. To rebuild the browser version, install the matching export templates and use the standard Godot editor's **Web** preset. It writes to [web/](web/). On Windows you can also run `./godot/export_web.ps1` with the standard editor on PATH or set `GODOT4` to the executable.
+Open [godot/project.godot](godot/project.godot) in Godot 4.7.2 and run the main scene. The public project includes the three playable stores and their shared assets. It runs without editor plugins.
 
-Serve the export locally with `python -m http.server 4690 --bind 127.0.0.1 --directory web` and open [localhost](http://127.0.0.1:4690/).
+Install the matching export templates and use the editor’s **Web** preset to export to `web/index.html`. To preview the uncompressed build, run `python -m http.server 4690 --bind 127.0.0.1 --directory web` from the repository root and open [localhost](http://127.0.0.1:4690/).
 
-The 11i deployment tracks the **web/** directory on **main**. After an editor export, run `node package-web.mjs` with Node.js 22 or later. The PowerShell script runs this step automatically. The 11i GitHub importer skips `.pck` files and limits the directory to 12 MB. The loader fetches the compressed engine and game data from **runtime/** via jsDelivr or GitHub, checking both hashes before use. Keep the files for releases you want to support.
+After checking the export, run `node package-web.mjs` with Node.js 22 or later. The loader fetches the compressed engine and game data from `runtime/` via jsDelivr or GitHub and checks their hashes. Keep the binaries used by any releases you still support.
 
-Commit the generated files in `web/` and `runtime/` along with the Godot sources, then push to `main`. Keep private credentials out of the repository. The game only uses a browser publishable key.
+The 11i deployment tracks `web/` on `main`. Publish the Godot sources, the updated loader and the matching runtime files together. Keep private credentials out of the repository.
 
 [Third-party notices](godot/NOTICE.txt)

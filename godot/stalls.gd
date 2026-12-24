@@ -14,7 +14,7 @@ const STOCK := [
 var _products: Array[Mesh] = []
 var _scales := PackedFloat32Array()
 var _offsets := PackedVector3Array()
-var _marker := Node3D.new()
+var _marker: Node3D
 var _groups := []
 var _hidden := []
 var _positions: Array[PackedVector3Array]
@@ -34,6 +34,20 @@ func setup(store: Node3D, race: Race) -> void:
 	for shelf in Race.shelves:
 		assert(_positions[shelf.slot].size()==shelf.capacity,
 			"Stock mismatch at %s: %d vs %d" % [shelf.center,_positions[shelf.slot].size(),shelf.capacity])
+	setup_products(stock)
+	_marker = Node3D.new()
+	add_child(_marker)
+	_marker.hide()
+	for border in [true, false]:
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.20 if border else 0.23
+		torus.outer_radius = 0.40 if border else 0.37
+		torus.rings = 24
+		torus.ring_segments = 8
+		Model.mark(_marker, torus, Model.INK if border else Color("7effbd"), Vector3.ZERO if border else Vector3.UP * 0.045)
+
+
+func setup_products(stock: Dictionary) -> void:
 	for key in STOCK:
 		assert(stock.has(key), "Missing product mesh for %s" % key)
 		var mesh: Mesh = stock[key]
@@ -44,15 +58,6 @@ func setup(store: Node3D, race: Race) -> void:
 		_products.append(mesh)
 		_scales.append(factor)
 		_offsets.append(-bottom * factor)
-	add_child(_marker)
-	_marker.hide()
-	for border in [true, false]:
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.20 if border else 0.23
-		torus.outer_radius = 0.40 if border else 0.37
-		torus.rings = 24
-		torus.ring_segments = 8
-		Model.mark(_marker, torus, Model.INK if border else Color("7effbd"), Vector3.ZERO if border else Vector3.UP * 0.045)
 
 
 func _bind(display: MultiMeshInstance3D, key: String) -> void:
@@ -100,7 +105,8 @@ func sync(taken: Array) -> void:
 
 
 func origin(source: Array) -> Vector3:
-	return _positions[source[0]][source[1]]
+	# Refillable shelves capture the actual pickup point before stock changes.
+	return source[2] if source.size() > 2 else _positions[source[0]][source[1]]
 
 
 func show_item(node: MeshInstance3D, id: int, at: Vector3, size := 1.0) -> void:

@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/modules/cart_zone.gd" id="1_zone"]
+
+[sub_resource type="BoxShape3D" id="Box_Row"]
+resource_local_to_scene = true
+size = Vector3(0.5, 0.688525, 1.340164)
+
+[sub_resource type="BoxShape3D" id="Box_Front"]
+size = Vector3(0.5, 1.6, 0.5)
+
+[node name="CartZone" type="Node3D"]
+script = ExtResource("1_zone")
+
+[node name="Carts" type="Node3D" parent="."]
+
+[node name="Collision" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 1
+
+[node name="Row" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0, 0.344262, 0.420082)
+shape = SubResource("Box_Row")
+
+[node name="Front" type="Area3D" parent="."]
+position = Vector3(0, 0.8, 1.340164)
+collision_layer = 0
+collision_mask = 1
+
+[node name="Zone" type="CollisionShape3D" parent="Front"]
+shape = SubResource("Box_Front")

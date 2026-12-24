@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://e6tnvonuiyt3"]
+
+[ext_resource type="PackedScene" uid="uid://cew7ocofkyjt" path="res://maps/modules/till.tscn" id="1"]
+[ext_resource type="Script" uid="uid://cdf5elqb8nhex" path="res://maps/modules/checkout.gd" id="2"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_casi4"]
+size = Vector3(1.5, 1.6, 0.5)
+
+[node name="Checkout" unique_id=2035068326 instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="Front" type="Area3D" parent="." index="2" unique_id=1832475045]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.5)
+collision_layer = 0
+
+[node name="Zone" type="CollisionShape3D" parent="Front" index="0" unique_id=685812101]
+shape = SubResource("BoxShape3D_casi4")
+
+[node name="Gate" type="StaticBody3D" parent="." index="3" unique_id=2020994009]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.5)
+
+[node name="Barrier" type="CollisionShape3D" parent="Gate" index="0" unique_id=397514060]
+shape = SubResource("BoxShape3D_casi4")
+disabled = true

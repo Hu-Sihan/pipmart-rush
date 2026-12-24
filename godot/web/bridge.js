@@ -1,6 +1,6 @@
 // Browser transport only. Godot owns the round, lobby, input and rendering.
 globalThis.PipMartBridge = (() => {
-  const board = 'finish-time'
+  const boards = ['bakery-wins', 'market-points', 'ring-time']
   let client, config, room, run, background, timer, retry, lastTick, generation = 0
   let inbox = []
   let modal = '', inviteText = '', manual
@@ -93,28 +93,40 @@ globalThis.PipMartBridge = (() => {
   }
   async function post(data) {
     const ticket = run
-    if (!ticket || ticket.n !== data.n || !Number.isSafeInteger(data.score) ||
-        data.score <= 0 || data.score > 90000 || data.score + data.elapsed_ms !== 90001) return
+    const {n, board, elapsed_ms: ms} = data
+    let score = data.score
+    if (!ticket || ticket.n !== n || ticket.board !== board ||
+        !Number.isSafeInteger(score) || score < 0 || !Number.isSafeInteger(ms) || ms <= 0) return
+    if (board === 'bakery-wins' && (score !== 1 || ms > 90000)) return
+    if (board === 'market-points' && ms !== 240000) return
+    if (board === 'ring-time' && (!score || score + ms !== 86400001)) return
     run = null
     const key = generation
     let ok = false
     try {
-      const metadata = {room:room?.roomCode || 'solo',round:data.n,elapsedMs:data.elapsed_ms}
+      const metadata = {room:room?.roomCode || 'solo',round:n,elapsedMs:ms}
       const runToken = await ticket.token
       if (runToken) {
-        const result = await client.leaderboards.submit(board,data.score,{metadata,runToken})
+        if (board === 'bakery-wins') {
+          // The service keeps the best score. myEntry also covers players outside the top 100.
+          const {entries,myEntry} = await client.leaderboards.getTop(board,{scope:'all',limit:100})
+          const best = myEntry ?? entries.find(e => e.isCurrentPlayer)
+          if (best && (!Number.isSafeInteger(best.score) || best.score < 0)) throw Error('Invalid finish count')
+          score += best?.score ?? 0
+        }
+        const result = await client.leaderboards.submit(board,score,{metadata,runToken})
         ok = result.accepted && !result.flagged
       }
     } catch {}
-    if (key === generation) inbox.push({type:'posted',ok})
+    if (key === generation) inbox.push({type:'posted',board,ok})
   }
-  async function top() {
+  async function top(board) {
     try {
       const api = await getClient()
       const {entries} = await api.leaderboards.getTop(board,{scope:'all',limit:100})
-      inbox.push({type:'top',entries:entries.map(({playerId,displayName,score,isCurrentPlayer})=>
+      inbox.push({type:'top',board,entries:entries.map(({playerId,displayName,score,isCurrentPlayer})=>
         ({playerId,displayName,score,isCurrentPlayer}))})
-    } catch { inbox.push({type:'top',entries:[],failed:true}) }
+    } catch { inbox.push({type:'top',board,entries:[],failed:true}) }
   }
   function dialog(kind, text) {
     modal = kind
@@ -193,9 +205,14 @@ globalThis.PipMartBridge = (() => {
         case 'leave': leave(); break
         case 'input': room?.setMyState(data); break
         case 'frame': if (room?.isHost) room.emit('frame',data); break
-        case 'run': run={n:data.n,token:getClient().then(api=>api.leaderboards.startRun(board)).then(r=>r.token).catch(()=>null)}; break
+        case 'run':
+          if (boards.includes(data.board)) {
+            run = {n:data.n,board:data.board,
+              token:getClient().then(api=>api.leaderboards.startRun(data.board)).then(r=>r.token).catch(()=>null)}
+          }
+          break
         case 'submit': post(data); break
-        case 'top': top(); break
+        case 'top': if (boards.includes(data.board)) top(data.board); break
       }
     }
   }

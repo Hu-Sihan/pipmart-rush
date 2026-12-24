@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://maps/exterior/signal.glb" id="1_art"]
+[ext_resource type="Shader" path="res://pipmart.gdshader" id="2_paint"]
+
+[sub_resource type="ShaderMaterial" id="Enamel"]
+shader = ExtResource("2_paint")
+
+[sub_resource type="StandardMaterial3D" id="Green"]
+albedo_color = Color(0.09,1,0.36,1)
+shading_mode = 0
+[sub_resource type="StandardMaterial3D" id="Red"]
+albedo_color = Color(1,0.16,0.09,1)
+shading_mode = 0
+[sub_resource type="CylinderMesh" id="Light"]
+top_radius = 0.129
+bottom_radius = 0.129
+height = 0.398
+radial_segments = 16
+
+[sub_resource type="SphereMesh" id="Lens"]
+radius = 0.175
+height = 0.17
+radial_segments = 16
+rings = 6
+
+[node name="Signal" type="Node3D"]
+
+[node name="Visual" parent="." instance=ExtResource("1_art")]
+
+[node name="PMSignal" parent="Visual" index="0"]
+material_override = SubResource("Enamel")
+
+[node name="Red" type="MeshInstance3D" parent="."]
+position = Vector3(0,1.748,0)
+rotation = Vector3(1.570796,0,0)
+mesh = SubResource("Light")
+material_override = SubResource("Red")
+
+[node name="Green" type="MeshInstance3D" parent="."]
+position = Vector3(0,1.437,0)
+rotation = Vector3(1.570796,0,0)
+visible = false
+mesh = SubResource("Light")
+material_override = SubResource("Green")
+
+[node name="Lens" type="MeshInstance3D" parent="Red"]
+position = Vector3(0,0,-0.35)
+rotation = Vector3(-1.570796,0,0)
+mesh = SubResource("Lens")
+material_override = SubResource("Red")
+
+[node name="Lens" type="MeshInstance3D" parent="Green"]
+position = Vector3(0,0,-0.661)
+rotation = Vector3(-1.570796,0,0)
+mesh = SubResource("Lens")
+material_override = SubResource("Green")
+
+[editable path="Visual"]

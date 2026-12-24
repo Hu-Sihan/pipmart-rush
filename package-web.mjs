@@ -10,19 +10,26 @@ const assets = {}
 for (const [file, name] of [['index.wasm', 'godot'], ['index.pck', 'pack']]) {
   const source = readFileSync('web/' + file)
   const packed = gzipSync(source, {level: 9})
-  const digest = createHash('sha256').update(packed).digest()
-  const path = 'runtime/' + name + '-' + digest.toString('hex').slice(0, 20) + '.bin'
-  writeFileSync(path, packed)
-  if (!gunzipSync(readFileSync(path)).equals(source)) throw Error('Invalid package: ' + path)
-  assets[file] = {path, integrity: 'sha256-' + digest.toString('base64')}
-  console.log(path, packed.length, 'bytes')
+  // Limit the data a browser has to buffer for each integrity check.
+  const parts = assets[file] = []
+  const chunkSize = 12_000_000
+  for (let pos = 0; pos < packed.length; pos += chunkSize) {
+    const chunk = packed.subarray(pos, pos + chunkSize)
+    const digest = createHash('sha256').update(chunk).digest()
+    const path = 'runtime/' + name + '-' + digest.toString('hex').slice(0, 20) + '.bin'
+    writeFileSync(path, chunk)
+    parts.push({path, integrity: 'sha256-' + digest.toString('base64')})
+    console.log(path, chunk.length, 'bytes')
+  }
+  const stored = Buffer.concat(parts.map(part => readFileSync(part.path)))
+  if (!gunzipSync(stored).equals(source)) throw Error('Invalid package: ' + file)
 }
 
 let js = readFileSync('web/index.js', 'utf8')
 const start = 'return fetch(file).then(function (response) {'
 const load = `async function loadAsset() {
-			const asset = ${JSON.stringify(assets)}[file]
-			if (!asset) return fetch(file)
+			const parts = ${JSON.stringify(assets)}[file]
+			if (!parts) return fetch(file)
 			if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
 				const local = await fetch(file)
 				if (local.ok) return local
@@ -31,15 +38,25 @@ const load = `async function loadAsset() {
 				'https://cdn.jsdelivr.net/gh/Hu-Sihan/pipmart-rush@main/',
 				'https://raw.githubusercontent.com/Hu-Sihan/pipmart-rush/main/'
 			]
-			for (const url of mirrors) {
-				try {
-					const res = await fetch(url + asset.path, {integrity: asset.integrity, credentials: 'omit'})
-					if (res.ok) return new Response(res.body.pipeThrough(new DecompressionStream('gzip')), {
-						headers: {'Content-Type': file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'}
-					})
-				} catch (_) {}
-			}
-			throw new Error('Could not download ' + file + '. Please reload.')
+			let index = 0
+			const stream = new ReadableStream({
+				async pull(controller) {
+					const part = parts[index++]
+					for (const url of mirrors) {
+						try {
+							const res = await fetch(url + part.path, {integrity:part.integrity, credentials:'omit'})
+							if (!res.ok) continue
+							controller.enqueue(new Uint8Array(await res.arrayBuffer()))
+							if (index === parts.length) controller.close()
+							return
+						} catch (_) {}
+					}
+					throw new Error('Could not download ' + file + '. Please reload.')
+				}
+			})
+			return new Response(stream.pipeThrough(new DecompressionStream('gzip')), {
+				headers: {'Content-Type': file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'}
+			})
 		}
 		return loadAsset().then(function (response) {`
 // One file to sync keeps the webhook within GitHub's 10-second response window.

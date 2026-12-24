@@ -10,7 +10,13 @@ const POS := ["x", "z", "cx", "cz"]
 const PREDICTED := ["wait", "shop", "loose", "exit"]
 signal outgoing(action: String, data: Dictionary)
 signal failed
-var race := Race.new()
+const Competition = preload("res://competition.gd")
+const Sync = preload("res://course_sync.gd")
+var course := -1
+var published := false
+var record_enabled := true
+var race: Race
+var local_pair := false
 var skin := 0
 var _skins := {}
 var code := ""
@@ -56,7 +62,8 @@ var phase: String:
 		return "countdown" if race.g.countdown > 0 else "playing"
 
 
-func _init() -> void:
+func _init(simulation: Race = null) -> void:
+	race = simulation if simulation else Race.new()
 	_reset(1, false)
 
 
@@ -81,6 +88,7 @@ func _reset(n: int, bots: bool) -> void:
 
 
 func _ids() -> Array:
+	if local_pair: return [my_id,"partner"]
 	if not linked: return [my_id]
 	return members.map(func(m): return m.id)
 
@@ -126,10 +134,12 @@ func command(action: String, value = null) -> void:
 			if phase!="menu" or not _int_range(value,0,3): return
 			skin = int(value)
 			_apply_skins()
-		"practice":
+		"practice", "solo", "duo":
 			if phase != "menu": return
 			solo = true
-			_reset(1,true)
+			local_pair = action == "duo"
+			if local_pair: _skins["partner"] = (skin+1)%4
+			_reset(1,action=="practice")
 			_begin()
 		"create", "join":
 			if phase != "menu": return
@@ -160,6 +170,7 @@ func leave() -> void:
 	online = false
 	connecting = false
 	solo = false
+	local_pair = false
 	my_id = "local"
 	owner = ""
 	code = ""
@@ -228,8 +239,14 @@ func receive(msg: Dictionary) -> void:
 				_assign()
 			if host: _apply_skins()
 		"frame":
-			if not online or host or msg.sender != owner or not _valid(msg.get("g")): return
-			_accept_frame(msg.g)
+			if not online or host or msg.get("sender")!=owner:return
+			if published:
+				var pair := Sync.decode(msg.get("g"),course,race)
+				if pair.is_empty():return
+				_accept_frame(pair[0])
+				if is_same(_last_frame,pair[0]):race.call("apply_market",pair[1])
+			elif _valid(msg.get("g")):
+				_accept_frame(msg.g)
 
 
 static func _num(v) -> bool:
@@ -244,7 +261,7 @@ static func _controls(raw: Dictionary) -> Dictionary:
 	var state := {}
 	for key in ["x","z"]:
 		state[key] = clampf(raw[key],-1,1) if _num(raw.get(key)) else 0.0
-	for key in ["d","e","f"]:
+	for key in ["d","e","f","use","throw","give"]:
 		state[key] = int(raw[key]) if _int_range(raw.get(key),0,2147483647) else 0
 	return state
 
@@ -286,7 +303,9 @@ static func _valid(g) -> bool:
 		ids[p.id] = true
 		if not p.get("phase") in ["wait","shop","loose","locked","scan","exit","done"]: return false
 		if not _num(p.get("finished_at")) or p.finished_at<0 or p.finished_at>g.t: return false
-		if (p.phase=="done")!=(p.finished_at>0): return false
+		if not p.get("conceded",false) is bool:return false
+		if p.get("conceded",false) and p.phase!="done":return false
+		if (p.phase=="done" and not p.get("conceded",false))!=(p.finished_at>0): return false
 		if not _int_range(p.get("register"),0 if p.phase in ["locked","scan","exit"] else -1,5) or not _int_range(p.get("total"),0,10): return false
 		if p.phase in ["locked","scan"]:
 			if int(p.register) in lanes: return false
@@ -334,8 +353,9 @@ static func _valid(g) -> bool:
 			if not g.bots and p.id=="cpu%d"%i: return false
 			var left: int = p.left.reduce(func(a,v):return a+v,0)
 			if p.score!=(Race.TOTAL-left)*100+(500 if left==0 else 0): return false
-			if left==0: completed += 1
-			else: automatic += 1
+			if p.get("conceded",false):automatic += 1
+			elif left==0:completed += 1
+			else:return false
 		for j in p.bag.size():
 			if not _int_range(p.bag[j],0,Race.PRODUCT_COUNT-1): return false
 			p.bag[j]=int(p.bag[j])
@@ -416,8 +436,20 @@ func advance(control: Dictionary) -> void:
 				if g.countdown%60 == 0: _next_snapshot = 0.0
 			else:
 				inputs[my_id] = control
+				for shopper in g.p:
+					if not race.active(shopper) or race._cpu(shopper): continue
+					var keys: Dictionary = inputs.get(shopper.id,{})
+					if keys.get("give",0)==g.n and race.can_concede(shopper):
+						race.concede(shopper)
+						continue
+					if not race.has_method("command"): continue
+					for key in ["use","throw"]:
+						var count := int(keys.get(key,0))
+						if count<=shopper.get("pressed_"+key,0):continue
+						shopper["pressed_"+key] = count
+						race.call("command",shopper,key)
 				race.step(inputs, DT)
-		elif driving:
+		elif driving and not published:
 			race.move(g.p[slot],control,DT)
 			race.separate(slot)
 			_correction *= exp(-18.0*DT)
@@ -425,18 +457,25 @@ func advance(control: Dictionary) -> void:
 	if host:
 		_next_snapshot -= DT
 		if _next_snapshot <= 0 or (ended and not _finished):
-			outgoing.emit("frame",g)
+			outgoing.emit("frame",Sync.encode(course,race) if published else g)
 			_next_snapshot = 0.75 if g.countdown==null or ended else INTERVAL
-	if not _started and not ended and slot >= 0 and g.countdown == 0 and g.t < Race.DURATION-3:
+	if record_enabled and not _started and not ended and slot>=0 and g.countdown==0 and (not race.time_limit or g.t<race.time_limit-3):
 		_started = true
-		outgoing.emit("run",{"n":g.n})
+		if course>=0:outgoing.emit("run",{"n":g.n,"board":Competition.BOARDS[course]})
+		else:outgoing.emit("run",{"n":g.n})
 	_finished = ended
-	if not _settled and slot >= 0 and (ended or g.p[slot].phase=="done"):
+	if not _settled and slot>=0 and (ended or (not local_pair and g.p[slot].phase=="done")):
 		_settled = true
 		showing_results = true
 		var p: Dictionary = g.p[slot]
-		if _started and p.phase=="done" and p.left.max()==0 and not p.offline:
-			var elapsed_ms := roundi(p.finished_at * 1000)
+		if not _started or not Competition.complete(race,p):return
+		if course>=0:
+			var record := Competition.result(course,race,p)
+			if record:
+				Competition.local(course,record.score)
+				outgoing.emit("submit",record)
+		elif p.finished_at<=Race.DURATION:
+			var elapsed_ms := roundi(p.finished_at*1000)
 			outgoing.emit("submit",{"n":g.n,"score":TIME_BASE-elapsed_ms,"elapsed_ms":elapsed_ms})
 
 
@@ -461,7 +500,7 @@ func view(alpha: float) -> Dictionary:
 	for p in g.p:
 		var amount := alpha
 		var from: Dictionary = {}
-		var predicted: bool = p.id == my_id and p.phase in PREDICTED
+		var predicted: bool = not published and p.id == my_id and p.phase in PREDICTED
 		if online and not host and not predicted:
 			if _old_frame.is_empty(): continue
 			from = _old_frame.p[p.i]

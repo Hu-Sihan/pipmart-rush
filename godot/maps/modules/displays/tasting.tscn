@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://maps/modules/displays/low/tasting.glb" id="1_tasting"]
+[ext_resource type="Shader" path="res://pipmart.gdshader" id="2_paint"]
+
+[sub_resource type="ShaderMaterial" id="Enamel"]
+shader = ExtResource("2_paint")
+
+[sub_resource type="BoxShape3D" id="Footprint"]
+size = Vector3(1.5, 0.871, 1)
+
+[node name="Tasting" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 1
+
+[node name="Visual" parent="." instance=ExtResource("1_tasting")]
+
+[node name="PMFrame" parent="Visual" index="0"]
+material_override = SubResource("Enamel")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.4355, 0)
+shape = SubResource("Footprint")
+
+[editable path="Visual"]
